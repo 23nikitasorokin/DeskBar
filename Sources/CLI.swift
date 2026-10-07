@@ -1,11 +1,28 @@
 import Foundation
 
 let args = CommandLine.arguments
+
+if args.count > 1 && ["help", "-h", "--help"].contains(args[1].lowercased()) {
+    print("""
+    LG Monitor Control CLI
+    Usage:
+      lg-control [status]             Show current brightness, contrast, volume
+      lg-control brightness [0-100]   Get or set brightness
+      lg-control contrast [0-100]     Get or set contrast
+      lg-control volume [0-100]       Get or set volume
+      lg-control mute                 Mute audio
+      lg-control unmute               Unmute audio
+      lg-control preset <name>        Apply preset (night, read, day, cinema)
+    """)
+    exit(0)
+}
+
 let manager = DDCManager.shared()
 let displays = manager.getDisplays()
+let externalDisplays = displays.filter { $0.isExternal }
 
-guard let target = displays.first(where: { $0.isExternal }) else {
-    print("❌ Error: No external DDC monitor detected.")
+guard let target = externalDisplays.first(where: { $0.name.localizedCaseInsensitiveContains("LG") }) ?? externalDisplays.first else {
+    print("❌ No external monitor found.")
     exit(1)
 }
 

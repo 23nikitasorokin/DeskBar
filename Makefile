@@ -20,6 +20,7 @@ install: all
 	@rm -rf "/Applications/LG Control.app"
 	@cp -R "build/LG Control.app" "/Applications/LG Control.app"
 	@xattr -cr "/Applications/LG Control.app"
+	@xattr -d com.apple.FinderInfo "/Applications/LG Control.app" 2>/dev/null || true
 	@codesign --force --deep -s - -r='designated => identifier "com.user.LGControl"' "/Applications/LG Control.app"
 	@echo "🔗 Setting up CLI symlink..."
 	@if [ -d "/opt/homebrew/bin" ]; then \

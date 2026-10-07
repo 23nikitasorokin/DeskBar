@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import Combine
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -8,11 +9,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var detachedWindow: NSWindow?
     private lazy var viewModel = MonitorViewModel()
     private var eventMonitor: Any?
+    private var cancellables = Set<AnyCancellable>()
     
     func applicationDidFinishLaunching(_ notification: Notification) {
         setupStatusItem()
         setupPopover()
         setupMediaKeys()
+        setupScreenObserver()
+        setupViewModelObservation()
     }
     
     private func setupMediaKeys() {
@@ -74,8 +78,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
     
+    private func setupScreenObserver() {
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(screenParametersDidChange),
+            name: NSApplication.didChangeScreenParametersNotification,
+            object: nil
+        )
+    }
+    
+    @objc private func screenParametersDidChange() {
+        viewModel.refreshDisplays()
+        
+        // Re-check after 1.5 seconds in case display transport handshake was slightly delayed
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            guard let self = self, !self.viewModel.isConnected else { return }
+            self.viewModel.refreshDisplays()
+        }
+    }
+    
+    private func setupViewModelObservation() {
+        viewModel.$isConnected
+            .combineLatest(viewModel.$selectedDisplay)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] isConnected, selected in
+                guard let self = self, let button = self.statusItem?.button else { return }
+                if isConnected, let display = selected {
+                    button.toolTip = "LG Control: \(display.name)"
+                } else {
+                    button.toolTip = "LG Control: No external monitor found"
+                }
+            }
+            .store(in: &cancellables)
+    }
+    
     private func showPopover(_ button: NSStatusBarButton) {
-        viewModel.loadCurrentValues()
+        viewModel.refreshDisplays()
         
         if let controller = popover?.contentViewController {
             let fit = controller.view.fittingSize
@@ -108,10 +146,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     
     private func showContextMenu(_ button: NSStatusBarButton) {
         let menu = NSMenu()
-        menu.addItem(NSMenuItem(title: "LG Monitor Control", action: nil, keyEquivalent: ""))
+        let headerTitle = viewModel.isConnected
+            ? (viewModel.selectedDisplay?.name ?? "LG Monitor")
+            : "No external monitor found"
+        let statusItemMenu = NSMenuItem(title: headerTitle, action: nil, keyEquivalent: "")
+        statusItemMenu.isEnabled = false
+        menu.addItem(statusItemMenu)
         menu.addItem(NSMenuItem.separator())
         menu.addItem(NSMenuItem(title: "Open Floating Window", action: #selector(openFloatingWindow), keyEquivalent: "o"))
-        menu.addItem(NSMenuItem(title: "Refresh Hardware", action: #selector(refreshValues), keyEquivalent: "r"))
+        menu.addItem(NSMenuItem(title: "Scan for Displays", action: #selector(refreshValues), keyEquivalent: "r"))
         menu.addItem(NSMenuItem.separator())
         menu.addItem(NSMenuItem(title: "Quit LG Control", action: #selector(quitApp), keyEquivalent: "q"))
         
@@ -125,7 +168,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     
     @objc private func refreshValues() {
-        viewModel.loadCurrentValues()
+        viewModel.refreshDisplays()
     }
     
     @objc private func quitApp() {

@@ -68,6 +68,7 @@ fi
 
 # Clean extended attributes and sign with stable designated requirement for TCC / Accessibility
 xattr -cr "$APP_BUNDLE"
+xattr -d com.apple.FinderInfo "$APP_BUNDLE" 2>/dev/null || true
 codesign --force --deep -s - -r='designated => identifier "com.user.LGControl"' "$APP_BUNDLE"
 
 echo "✅ Built and signed App Bundle at $APP_BUNDLE"

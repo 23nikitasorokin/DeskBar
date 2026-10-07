@@ -70,23 +70,25 @@ final class MonitorViewModel: ObservableObject {
             let allDisplays = await self.manager.getDisplays()
             
             await MainActor.run {
-                self.displays = allDisplays
-                // Prefer external displays (like LG ULTRAFINE)
-                if let external = allDisplays.first(where: { $0.isExternal }) {
+                let externalDisplays = allDisplays.filter { $0.isExternal }
+                self.displays = externalDisplays
+                
+                if let current = self.selectedDisplay, let stillPresent = externalDisplays.first(where: { $0.uuid == current.uuid || $0.displayID == current.displayID }) {
+                    self.selectedDisplay = stillPresent
+                    self.isConnected = true
+                    self.statusMessage = "Connected to \(stillPresent.name)"
+                    self.loadCurrentValues()
+                } else if let external = externalDisplays.first(where: { $0.name.localizedCaseInsensitiveContains("LG") }) ?? externalDisplays.first {
                     self.selectedDisplay = external
                     self.isConnected = true
                     self.statusMessage = "Connected to \(external.name)"
-                } else if let first = allDisplays.first {
-                    self.selectedDisplay = first
-                    self.isConnected = false
-                    self.statusMessage = "No external DDC monitor detected"
+                    self.loadCurrentValues()
                 } else {
                     self.selectedDisplay = nil
                     self.isConnected = false
-                    self.statusMessage = "No displays found"
+                    self.statusMessage = "No external monitor found"
+                    self.isLoading = false
                 }
-                
-                self.loadCurrentValues()
             }
         }
     }
@@ -94,7 +96,13 @@ final class MonitorViewModel: ObservableObject {
     func selectDisplay(_ display: DDCDisplay) {
         selectedDisplay = display
         isConnected = display.isExternal
-        loadCurrentValues()
+        if isConnected {
+            statusMessage = "Connected to \(display.name)"
+            loadCurrentValues()
+        } else {
+            statusMessage = "No external monitor found"
+            isLoading = false
+        }
     }
     
     func loadCurrentValues() {

@@ -103,16 +103,16 @@ struct ContentView: View {
                     .menuStyle(.borderlessButton)
                     .fixedSize()
                 } else {
-                    Text(viewModel.selectedDisplay?.name ?? "LG Monitor")
+                    Text(viewModel.selectedDisplay?.name ?? (viewModel.isConnected ? "LG Monitor" : "No External Monitor"))
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(.primary)
+                        .foregroundColor(viewModel.isConnected ? .primary : .secondary)
                 }
                 
                 HStack(spacing: 5) {
                     Circle()
-                        .fill(viewModel.isConnected ? Color.green : Color.orange)
+                        .fill(viewModel.isConnected ? Color.green : (viewModel.isLoading ? Color.orange : Color.secondary.opacity(0.4)))
                         .frame(width: 6, height: 6)
-                    Text(viewModel.isConnected ? "Connected" : "Scanning...")
+                    Text(viewModel.isLoading ? "Scanning..." : (viewModel.isConnected ? "Connected" : "No external monitor found"))
                         .font(.system(size: 11, weight: .regular))
                         .foregroundColor(.secondary)
                 }
@@ -120,7 +120,7 @@ struct ContentView: View {
             
             Spacer()
             
-            Button(action: { viewModel.loadCurrentValues() }) {
+            Button(action: { viewModel.refreshDisplays() }) {
                 ZStack {
                     Circle()
                         .fill(Color.primary.opacity(0.06))
@@ -141,17 +141,17 @@ struct ContentView: View {
             }
             .buttonStyle(.plain)
             .disabled(viewModel.isLoading)
-            .help("Refresh hardware values")
+            .help("Scan and refresh displays")
         }
     }
     
     // MARK: - No Display View
     private var noDisplayView: some View {
         VStack(spacing: 12) {
-            Image(systemName: "exclamationmark.triangle")
+            Image(systemName: "display.trianglebadge.exclamationmark")
                 .font(.system(size: 26, weight: .medium))
                 .foregroundColor(.secondary)
-            Text("No Supported External Display")
+            Text("No External Monitor Found")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundColor(.primary)
             Text("Ensure your LG monitor is connected via Thunderbolt or USB-C with DDC/CI enabled in its OSD menu.")
@@ -160,12 +160,13 @@ struct ContentView: View {
                 .foregroundColor(.secondary)
                 .padding(.horizontal, 10)
             
-            Button("Scan Again") {
+            Button(viewModel.isLoading ? "Scanning..." : "Scan Again") {
                 viewModel.refreshDisplays()
             }
             .buttonStyle(.borderedProminent)
             .tint(Color.primary)
             .font(.system(size: 11, weight: .medium))
+            .disabled(viewModel.isLoading)
             .padding(.top, 4)
         }
         .padding(.vertical, 20)

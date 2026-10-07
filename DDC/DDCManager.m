@@ -46,7 +46,7 @@
         d.uuid = _displays[i].uuid ?: @"";
         d.serial = _displays[i].alphNumSerial ?: @"";
         DDCTransport transport = getDisplayDDCTransport(&_displays[i]);
-        d.isExternal = (transport.service != NULL);
+        d.isExternal = (transport.service != NULL) && !CGDisplayIsBuiltin(_displays[i].id);
         [arr addObject:d];
     }
     [_ddcLock unlock];
