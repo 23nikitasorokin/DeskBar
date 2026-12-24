@@ -43,6 +43,7 @@ mkdir -p "$APP_BUNDLE/Contents/Resources"
 swiftc -O \
     -import-objc-header DDC/DDCBridge.h \
     Sources/MonitorViewModel.swift \
+    Sources/YeelightController.swift \
     Sources/ContentView.swift \
     Sources/OSDController.swift \
     Sources/MediaKeyController.swift \
