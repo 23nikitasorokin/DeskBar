@@ -37,8 +37,8 @@ Lightweight native macOS menu bar utility combining **external monitor DDC/CI co
 Requires macOS 13+ (Apple Silicon recommended) and Xcode Command Line Tools.
 
 ```bash
-git clone https://github.com/23nikitasorokin/LG-Controls.git
-cd LG-Controls
+git clone https://github.com/23nikitasorokin/DeskBar.git
+cd DeskBar
 ./Scripts/build.sh
 cp -R "build/LG Control.app" "/Applications/LG Control.app"
 open "/Applications/LG Control.app"
