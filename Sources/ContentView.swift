@@ -267,7 +267,7 @@ struct YeelightSectionView: View {
     var body: some View {
         VStack(spacing: 8) {
             SectionHeader(
-                icon: "light.strip.2.fill",
+                icon: "lightbulb.fill",
                 title: "Light Bar",
                 statusText: yeelight.isScanning ? "Scanning…" : yeelight.statusText,
                 statusColor: yeelight.isConnected ? .green : .orange,

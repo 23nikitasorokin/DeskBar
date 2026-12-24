@@ -146,29 +146,74 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     
     private func showContextMenu(_ button: NSStatusBarButton) {
         let menu = NSMenu()
-        let headerTitle = viewModel.isConnected
+        let monitorTitle = viewModel.isConnected
             ? (viewModel.selectedDisplay?.name ?? "LG Monitor")
-            : "No external monitor found"
-        let statusItemMenu = NSMenuItem(title: headerTitle, action: nil, keyEquivalent: "")
-        statusItemMenu.isEnabled = false
-        menu.addItem(statusItemMenu)
+            : "No external monitor"
+        let monitorItem = NSMenuItem(title: "Display: \(monitorTitle)", action: nil, keyEquivalent: "")
+        monitorItem.isEnabled = false
+        menu.addItem(monitorItem)
+
+        let yeelight = YeelightController.shared
+        let lampTitle = yeelight.isConnected ? yeelight.lampIP : "Disconnected"
+        let lampHeader = NSMenuItem(title: "Light Bar: \(lampTitle)", action: nil, keyEquivalent: "")
+        lampHeader.isEnabled = false
+        menu.addItem(lampHeader)
+
+        menu.addItem(NSMenuItem.separator())
+
+        let frontToggle = NSMenuItem(title: "Front Light", action: #selector(toggleFrontLight), keyEquivalent: "")
+        frontToggle.state = yeelight.frontOn ? .on : .off
+        menu.addItem(frontToggle)
+
+        let backToggle = NSMenuItem(title: "Back Light", action: #selector(toggleBackLight), keyEquivalent: "")
+        backToggle.state = yeelight.backOn ? .on : .off
+        menu.addItem(backToggle)
+
+        let modesItem = NSMenuItem(title: "Back Light Mode", action: nil, keyEquivalent: "")
+        let modesMenu = NSMenu(title: "Back Light Mode")
+        for mode in BackLightMode.allCases {
+            let mItem = NSMenuItem(title: mode.rawValue, action: #selector(selectBackLightMode(_:)), keyEquivalent: "")
+            mItem.representedObject = mode.rawValue
+            mItem.state = (yeelight.backOn && yeelight.backMode == mode) ? .on : .off
+            modesMenu.addItem(mItem)
+        }
+        modesItem.submenu = modesMenu
+        menu.addItem(modesItem)
+
         menu.addItem(NSMenuItem.separator())
         menu.addItem(NSMenuItem(title: "Open Floating Window", action: #selector(openFloatingWindow), keyEquivalent: "o"))
-        menu.addItem(NSMenuItem(title: "Scan for Displays", action: #selector(refreshValues), keyEquivalent: "r"))
+        menu.addItem(NSMenuItem(title: "Refresh Monitor & Lamp", action: #selector(refreshValues), keyEquivalent: "r"))
         menu.addItem(NSMenuItem.separator())
         menu.addItem(NSMenuItem(title: "Quit LG Control", action: #selector(quitApp), keyEquivalent: "q"))
-        
+
         statusItem?.menu = menu
         button.performClick(nil)
         statusItem?.menu = nil
     }
-    
+
+    @objc private func toggleFrontLight() {
+        let y = YeelightController.shared
+        y.setFrontPower(!y.frontOn)
+    }
+
+    @objc private func toggleBackLight() {
+        let y = YeelightController.shared
+        y.setBackPower(!y.backOn)
+    }
+
+    @objc private func selectBackLightMode(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String,
+              let mode = BackLightMode(rawValue: raw) else { return }
+        YeelightController.shared.setBackMode(mode)
+    }
+
     @objc private func openFloatingWindow() {
         detachToWindow()
     }
-    
+
     @objc private func refreshValues() {
         viewModel.refreshDisplays()
+        YeelightController.shared.refresh()
     }
     
     @objc private func quitApp() {

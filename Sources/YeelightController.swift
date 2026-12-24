@@ -11,6 +11,35 @@ struct YeelightDiscovered {
     let name: String
 }
 
+enum BackLightMode: String, CaseIterable, Identifiable {
+    case staticColor = "Static Color"
+    case rainbow = "Rainbow Flow"
+    case sunset = "Sunset Glow"
+    case ocean = "Ocean Calm"
+    case neon = "Cyber Neon"
+    case breath = "Warm Breath"
+
+    var id: String { rawValue }
+
+    /// Yeelight `bg_start_cf` tuple string: `duration_ms,mode(1=rgb),value,brightness`
+    var flowExpression: String? {
+        switch self {
+        case .staticColor:
+            return nil
+        case .rainbow:
+            return "2600,1,16711680,100,2600,1,16753920,100,2600,1,65280,100,2600,1,65535,100,2600,1,255,100,2600,1,10027263,100"
+        case .sunset:
+            return "3400,1,16734720,90,3400,1,16724787,80,3400,1,16719980,75,3400,1,16748800,85"
+        case .ocean:
+            return "3600,1,1049420,85,3600,1,1029090,80,3600,1,65450,70,3600,1,2697420,75"
+        case .neon:
+            return "2200,1,10027263,95,2200,1,16711860,90,2200,1,1212671,95,2200,1,65535,85"
+        case .breath:
+            return "2800,1,16744448,95,2800,1,16737280,22"
+        }
+    }
+}
+
 @MainActor
 final class YeelightController: ObservableObject {
     static let shared = YeelightController()
@@ -33,6 +62,7 @@ final class YeelightController: ObservableObject {
     @Published var backBrightness: Double = 60
     @Published var backHue: Double = 0.08 // 0..1 HSV hue
     @Published var backColor: Color = Color(hue: 0.08, saturation: 0.9, brightness: 1.0)
+    @Published var backMode: BackLightMode = .staticColor
 
     private let ioQueue = DispatchQueue(label: "com.user.LGControl.YeelightIO", qos: .userInitiated)
     private var lastPort: UInt16 = 55443
@@ -233,6 +263,22 @@ final class YeelightController: ObservableObject {
         send(method: "bg_set_power", params: [on ? "on" : "off", "smooth", 180])
     }
 
+    func setBackMode(_ mode: BackLightMode) {
+        backMode = mode
+        if !backOn {
+            backOn = true
+            send(method: "bg_set_power", params: ["on", "smooth", 160])
+        }
+        if let expr = mode.flowExpression {
+            // 0 = infinite loop, 1 = stay on last color if stopped
+            send(method: "bg_start_cf", params: [0, 1, expr])
+        } else {
+            send(method: "bg_stop_cf", params: [])
+            let rgb = Self.rgbInt(from: backColor)
+            send(method: "bg_set_rgb", params: [rgb, "smooth", 180])
+        }
+    }
+
     func setBackBrightness(_ value: Double) {
         let clamped = max(1, min(100, value))
         backBrightness = clamped
@@ -252,10 +298,12 @@ final class YeelightController: ObservableObject {
     }
 
     func setBackColor(_ color: Color) {
+        backMode = .staticColor
         backColor = color
         if !backOn {
             setBackPower(true)
         }
+        send(method: "bg_stop_cf", params: [])
         let rgb = Self.rgbInt(from: color)
         sendThrottled(key: "backRGB", method: "bg_set_rgb", params: [rgb, "smooth", 120])
     }
