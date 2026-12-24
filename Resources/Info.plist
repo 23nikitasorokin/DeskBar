@@ -26,5 +26,7 @@
     <true/>
     <key>NSAccessibilityUsageDescription</key>
     <string>LG Control uses Accessibility to listen for keyboard brightness and volume keys.</string>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>LG Control uses the local network to discover and control your Yeelight Screen Light Bar.</string>
 </dict>
 </plist>

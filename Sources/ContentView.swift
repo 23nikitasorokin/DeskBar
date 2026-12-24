@@ -225,49 +225,66 @@ struct YeelightSectionView: View {
     @ObservedObject var yeelight: YeelightController
 
     private let backSwatches: [Color] = [
-        Color(red: 1.0, green: 0.45, blue: 0.15), // Warm amber
-        Color(red: 1.0, green: 0.15, blue: 0.25), // Red
-        Color(red: 0.55, green: 0.25, blue: 1.0), // Violet
-        Color(red: 0.15, green: 0.55, blue: 1.0), // Blue
-        Color(red: 0.10, green: 0.85, blue: 0.65), // Cyan
-        Color(red: 0.98, green: 0.95, blue: 0.85), // Soft white
+        Color(red: 1.0, green: 0.45, blue: 0.12), // Amber
+        Color(red: 1.0, green: 0.22, blue: 0.28), // Coral Red
+        Color(red: 0.62, green: 0.30, blue: 1.0), // Violet
+        Color(red: 0.18, green: 0.56, blue: 1.0), // Blue
+        Color(red: 0.12, green: 0.84, blue: 0.68), // Mint
+        Color(red: 1.0, green: 0.94, blue: 0.82), // Warm White
     ]
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 12) {
+            // Clean section header matching the monitor header style
             HStack {
-                HStack(spacing: 6) {
-                    Image(systemName: "light.strip.2.fill")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(.secondary)
-                    Text("YEELIGHT BAR")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundColor(.secondary)
-                }
+                Text("LIGHT BAR")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundColor(.secondary)
+
                 Spacer()
+
                 if yeelight.isScanning {
-                    Text("Scanning...")
-                        .font(.system(size: 10))
-                        .foregroundColor(.secondary)
-                } else if yeelight.isConnected {
                     HStack(spacing: 4) {
-                        Circle().fill(Color.green).frame(width: 5, height: 5)
-                        Text(yeelight.lampIP)
-                            .font(.system(size: 10).monospacedDigit())
+                        ProgressView().controlSize(.mini).scaleEffect(0.6)
+                        Text("Scanning...")
+                            .font(.system(size: 10))
                             .foregroundColor(.secondary)
                     }
                 } else {
-                    Button("Find Lamp") {
-                        yeelight.discover()
+                    Button(action: {
+                        yeelight.ipDraft = yeelight.lampIP
+                        yeelight.editingIP.toggle()
+                    }) {
+                        HStack(spacing: 4) {
+                            Circle()
+                                .fill(yeelight.isConnected ? Color.green : Color.orange)
+                                .frame(width: 5, height: 5)
+                            Text(yeelight.statusText)
+                                .font(.system(size: 10).monospacedDigit())
+                                .foregroundColor(.secondary)
+                        }
                     }
                     .buttonStyle(.plain)
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundColor(.accentColor)
+                    .help("Click to change lamp IP")
                 }
             }
 
-            // Front Lamp Card
-            VStack(spacing: 8) {
+            if yeelight.editingIP {
+                HStack(spacing: 6) {
+                    TextField("Lamp IP (e.g. 192.168.31.117)", text: $yeelight.ipDraft)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 11).monospacedDigit())
+                    Button("Connect") {
+                        yeelight.setManualIP(yeelight.ipDraft)
+                        yeelight.editingIP = false
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                }
+            }
+
+            // Front Light Card (matches AppleControlCard / AppleVolumeCard exactly!)
+            VStack(spacing: 10) {
                 HStack {
                     HStack(spacing: 6) {
                         Image(systemName: yeelight.frontOn ? "lightbulb.fill" : "lightbulb")
@@ -277,23 +294,18 @@ struct YeelightSectionView: View {
                             .font(.system(size: 12, weight: .medium))
                             .foregroundColor(.primary)
                     }
+
                     Spacer()
-                    Text("\(Int(yeelight.frontBrightness.rounded()))%")
-                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                        .foregroundColor(.secondary)
-                    Toggle("", isOn: Binding(
-                        get: { yeelight.frontOn },
-                        set: { yeelight.setFrontPower($0) }
-                    ))
-                    .toggleStyle(.switch)
-                    .controlSize(.mini)
-                    .labelsHidden()
+
+                    powerPill(isOn: yeelight.frontOn) {
+                        yeelight.setFrontPower(!yeelight.frontOn)
+                    }
+
+                    valueBadge("\(Int(yeelight.frontBrightness.rounded()))%")
                 }
 
                 HStack(spacing: 8) {
-                    Image(systemName: "sun.min")
-                        .font(.system(size: 10))
-                        .foregroundColor(.secondary)
+                    StepperButton(icon: "minus", action: { yeelight.adjustFrontBrightness(by: -5) })
                     Slider(
                         value: Binding(
                             get: { yeelight.frontBrightness },
@@ -303,39 +315,39 @@ struct YeelightSectionView: View {
                         step: 1
                     )
                     .tint(.primary)
-                    Image(systemName: "sun.max")
-                        .font(.system(size: 10))
-                        .foregroundColor(.secondary)
+                    .disabled(!yeelight.frontOn)
+                    .opacity(yeelight.frontOn ? 1.0 : 0.4)
+                    StepperButton(icon: "plus", action: { yeelight.adjustFrontBrightness(by: 5) })
                 }
 
-                HStack(spacing: 8) {
-                    Text("\(Int(yeelight.frontColorTemp.rounded()))K")
-                        .font(.system(size: 10, weight: .medium).monospacedDigit())
-                        .foregroundColor(.secondary)
-                        .frame(width: 40, alignment: .leading)
-                    Slider(
-                        value: Binding(
-                            get: { yeelight.frontColorTemp },
-                            set: { yeelight.setFrontColorTemp($0) }
-                        ),
-                        in: 2700...6500,
-                        step: 50
-                    )
-                    .tint(Color.orange)
-                    HStack(spacing: 4) {
-                        ctPill(label: "Warm", kelvin: 2700)
-                        ctPill(label: "Mid", kelvin: 4000)
-                        ctPill(label: "Cool", kelvin: 6500)
+                HStack(spacing: 6) {
+                    ForEach([(2700.0, "2700K"), (4000.0, "4000K"), (5000.0, "5000K"), (6500.0, "6500K")], id: \.0) { kelvin, label in
+                        let isSelected = abs(yeelight.frontColorTemp - kelvin) < 250
+                        Button(action: { yeelight.setFrontColorTemp(kelvin) }) {
+                            Text(label)
+                                .font(.system(size: 10, weight: isSelected ? .semibold : .medium).monospacedDigit())
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 3)
+                                .background(isSelected ? Color.primary : Color.primary.opacity(0.05))
+                                .foregroundColor(isSelected ? Color(nsColor: .windowBackgroundColor) : Color.secondary)
+                                .cornerRadius(5)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 5)
+                                        .strokeBorder(isSelected ? Color.clear : Color(nsColor: .separatorColor).opacity(0.3), lineWidth: 0.5)
+                                )
+                        }
+                        .buttonStyle(.plain)
                     }
+                    Spacer()
                 }
             }
-            .padding(10)
+            .padding(12)
             .background(Color(nsColor: .controlBackgroundColor).opacity(0.65))
             .cornerRadius(10)
             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color(nsColor: .separatorColor).opacity(0.4), lineWidth: 0.5))
 
-            // Back Lamp (Ambient RGB) Card
-            VStack(spacing: 8) {
+            // Back Light Card (matches AppleControlCard / AppleVolumeCard exactly!)
+            VStack(spacing: 10) {
                 HStack {
                     HStack(spacing: 6) {
                         Image(systemName: yeelight.backOn ? "sparkles" : "sparkle")
@@ -345,23 +357,18 @@ struct YeelightSectionView: View {
                             .font(.system(size: 12, weight: .medium))
                             .foregroundColor(.primary)
                     }
+
                     Spacer()
-                    Text("\(Int(yeelight.backBrightness.rounded()))%")
-                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                        .foregroundColor(.secondary)
-                    Toggle("", isOn: Binding(
-                        get: { yeelight.backOn },
-                        set: { yeelight.setBackPower($0) }
-                    ))
-                    .toggleStyle(.switch)
-                    .controlSize(.mini)
-                    .labelsHidden()
+
+                    powerPill(isOn: yeelight.backOn) {
+                        yeelight.setBackPower(!yeelight.backOn)
+                    }
+
+                    valueBadge("\(Int(yeelight.backBrightness.rounded()))%")
                 }
 
                 HStack(spacing: 8) {
-                    Image(systemName: "sun.min")
-                        .font(.system(size: 10))
-                        .foregroundColor(.secondary)
+                    StepperButton(icon: "minus", action: { yeelight.adjustBackBrightness(by: -5) })
                     Slider(
                         value: Binding(
                             get: { yeelight.backBrightness },
@@ -371,12 +378,23 @@ struct YeelightSectionView: View {
                         step: 1
                     )
                     .tint(yeelight.backColor)
-                    Image(systemName: "sun.max")
-                        .font(.system(size: 10))
-                        .foregroundColor(.secondary)
+                    .disabled(!yeelight.backOn)
+                    .opacity(yeelight.backOn ? 1.0 : 0.4)
+                    StepperButton(icon: "plus", action: { yeelight.adjustBackBrightness(by: 5) })
                 }
 
-                HStack(spacing: 6) {
+                HStack(spacing: 8) {
+                    ForEach(0..<backSwatches.count, id: \.self) { idx in
+                        let c = backSwatches[idx]
+                        Button(action: { yeelight.setBackColor(c) }) {
+                            Circle()
+                                .fill(c)
+                                .frame(width: 20, height: 20)
+                                .overlay(Circle().strokeBorder(Color.white.opacity(0.32), lineWidth: 0.8))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Spacer()
                     ColorPicker(
                         "",
                         selection: Binding(
@@ -387,39 +405,41 @@ struct YeelightSectionView: View {
                     )
                     .labelsHidden()
                     .frame(width: 28, height: 22)
-
-                    ForEach(0..<backSwatches.count, id: \.self) { idx in
-                        let c = backSwatches[idx]
-                        Button(action: { yeelight.setBackColor(c) }) {
-                            Circle()
-                                .fill(c)
-                                .frame(width: 18, height: 18)
-                                .overlay(Circle().strokeBorder(Color.white.opacity(0.35), lineWidth: 0.7))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    Spacer()
                 }
             }
-            .padding(10)
+            .padding(12)
             .background(Color(nsColor: .controlBackgroundColor).opacity(0.65))
             .cornerRadius(10)
             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color(nsColor: .separatorColor).opacity(0.4), lineWidth: 0.5))
         }
     }
 
-    private func ctPill(label: String, kelvin: Double) -> some View {
-        let active = abs(yeelight.frontColorTemp - kelvin) < 150
-        return Button(action: { yeelight.setFrontColorTemp(kelvin) }) {
-            Text(label)
-                .font(.system(size: 9, weight: active ? .semibold : .medium))
-                .padding(.horizontal, 5)
+    private func powerPill(isOn: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(isOn ? "On" : "Off")
+                .font(.system(size: 10, weight: .semibold))
+                .padding(.horizontal, 8)
                 .padding(.vertical, 2)
-                .background(active ? Color.primary : Color.primary.opacity(0.06))
-                .foregroundColor(active ? Color(nsColor: .windowBackgroundColor) : .secondary)
-                .cornerRadius(4)
+                .background(isOn ? Color.primary : Color.primary.opacity(0.06))
+                .foregroundColor(isOn ? Color(nsColor: .windowBackgroundColor) : Color.secondary)
+                .cornerRadius(5)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 5)
+                        .strokeBorder(isOn ? Color.clear : Color(nsColor: .separatorColor).opacity(0.4), lineWidth: 0.5)
+                )
         }
         .buttonStyle(.plain)
+    }
+
+    private func valueBadge(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 12, weight: .semibold).monospacedDigit())
+            .foregroundColor(.primary)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .background(Color.primary.opacity(0.06))
+            .cornerRadius(5)
+            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color(nsColor: .separatorColor).opacity(0.4), lineWidth: 0.5))
     }
 }
 

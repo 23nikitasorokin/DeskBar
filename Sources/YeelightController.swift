@@ -18,6 +18,9 @@ final class YeelightController: ObservableObject {
     @Published var isScanning: Bool = false
     @Published var lampName: String = "Yeelight Light Bar"
     @Published var lampIP: String = ""
+    @Published var statusText: String = "Searching..."
+    @Published var editingIP: Bool = false
+    @Published var ipDraft: String = ""
 
     // Front (main) lamp state
     @Published var frontOn: Bool = false
@@ -38,28 +41,59 @@ final class YeelightController: ObservableObject {
     private let savedPortKey = "yeelight.lastPort"
 
     private init() {
-        let savedIP = UserDefaults.standard.string(forKey: savedIPKey) ?? ""
+        var savedIP = UserDefaults.standard.string(forKey: savedIPKey) ?? ""
+        // Reuse existing YeelightBar saved IP automatically on first run if present
+        if savedIP.isEmpty,
+           let ybDefaults = UserDefaults(suiteName: "com.vfi.yeelightbar"),
+           let ybIP = ybDefaults.string(forKey: "selectedDeviceIP"),
+           !ybIP.isEmpty {
+            savedIP = ybIP
+            UserDefaults.standard.set(ybIP, forKey: savedIPKey)
+        }
+
         let savedPort = UserDefaults.standard.integer(forKey: savedPortKey)
+        self.lastPort = savedPort > 0 ? UInt16(savedPort) : 55443
+
         if !savedIP.isEmpty {
             self.lampIP = savedIP
-            self.lastPort = savedPort > 0 ? UInt16(savedPort) : 55443
-            fetchState(ip: savedIP, port: self.lastPort)
+            self.statusText = "Connecting to \(savedIP)..."
+            fetchState(ip: savedIP, port: self.lastPort, fallbackDiscoverOnFail: true)
         } else {
             discover()
         }
     }
 
+    func setManualIP(_ rawIP: String) {
+        let trimmed = rawIP.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        lampIP = trimmed
+        lastPort = 55443
+        UserDefaults.standard.set(trimmed, forKey: savedIPKey)
+        UserDefaults.standard.set(55443, forKey: savedPortKey)
+        statusText = "Connecting to \(trimmed)..."
+        fetchState(ip: trimmed, port: 55443, fallbackDiscoverOnFail: false)
+    }
+
     func discover() {
         guard !isScanning else { return }
         isScanning = true
+        statusText = "Scanning LAN..."
         let fallbackIP = self.lampIP
         let fallbackPort = self.lastPort
 
         ioQueue.async { [weak self] in
-            let devices = Self.ssdpDiscover(timeout: 2.2, retries: 2)
-            // Prefer lamp/light bar models with bg support if multiple Yeelight bulbs exist
-            let chosen = devices.first(where: { $0.model.lowercased().contains("lamp") || $0.model.lowercased().contains("ceil") })
-                ?? devices.first
+            // 1. Try SSDP multicast first
+            var devices = Self.ssdpDiscover(timeout: 1.8, retries: 2)
+
+            // 2. Fallback to active /24 subnet TCP 55443 scan if multicast is blocked/silent
+            if devices.isEmpty {
+                devices = Self.subnetScan(port: 55443, timeoutMs: 220)
+            }
+
+            let chosen = devices.first(where: {
+                let m = $0.model.lowercased()
+                return m.contains("lamp") || m.contains("ceil") || m.contains("bar")
+            }) ?? devices.first
 
             DispatchQueue.main.async {
                 guard let self = self else { return }
@@ -67,14 +101,17 @@ final class YeelightController: ObservableObject {
                 if let dev = chosen {
                     self.lampIP = dev.ip
                     self.lastPort = dev.port
-                    self.lampName = dev.name.isEmpty ? "Yeelight (\(dev.model))" : dev.name
+                    self.lampName = dev.name.isEmpty ? "Yeelight Light Bar" : dev.name
                     UserDefaults.standard.set(dev.ip, forKey: self.savedIPKey)
                     UserDefaults.standard.set(Int(dev.port), forKey: self.savedPortKey)
-                    self.fetchState(ip: dev.ip, port: dev.port)
+                    self.fetchState(ip: dev.ip, port: dev.port, fallbackDiscoverOnFail: false)
                 } else if !fallbackIP.isEmpty {
-                    self.fetchState(ip: fallbackIP, port: fallbackPort)
+                    self.statusText = "Offline (\(fallbackIP))"
+                    self.isConnected = false
+                    self.fetchState(ip: fallbackIP, port: fallbackPort, fallbackDiscoverOnFail: false)
                 } else {
                     self.isConnected = false
+                    self.statusText = "Lamp not found"
                 }
             }
         }
@@ -82,13 +119,13 @@ final class YeelightController: ObservableObject {
 
     func refresh() {
         if !lampIP.isEmpty {
-            fetchState(ip: lampIP, port: lastPort)
+            fetchState(ip: lampIP, port: lastPort, fallbackDiscoverOnFail: true)
         } else {
             discover()
         }
     }
 
-    private func fetchState(ip: String, port: UInt16) {
+    private func fetchState(ip: String, port: UInt16, fallbackDiscoverOnFail: Bool) {
         let reqId = nextId()
         ioQueue.async { [weak self] in
             let reply = Self.sendTCP(
@@ -107,10 +144,15 @@ final class YeelightController: ObservableObject {
                       let result = obj["result"] as? [Any],
                       result.count >= 6 else {
                     self.isConnected = false
+                    self.statusText = "Unreachable"
+                    if fallbackDiscoverOnFail && !self.isScanning {
+                        self.discover()
+                    }
                     return
                 }
                 self.isConnected = true
                 self.lampIP = ip
+                self.statusText = ip
                 if let p = result[0] as? String { self.frontOn = (p == "on") }
                 if let b = result[1] as? String, let v = Double(b) { self.frontBrightness = max(1, min(100, v)) }
                 if let c = result[2] as? String, let v = Double(c) { self.frontColorTemp = max(2700, min(6500, v)) }
@@ -140,6 +182,10 @@ final class YeelightController: ObservableObject {
         sendThrottled(key: "frontBright", method: "set_bright", params: [Int(clamped.rounded()), "smooth", 120])
     }
 
+    func adjustFrontBrightness(by delta: Double) {
+        setFrontBrightness(frontBrightness + delta)
+    }
+
     func setFrontColorTemp(_ kelvin: Double) {
         let clamped = max(2700, min(6500, kelvin))
         frontColorTemp = clamped
@@ -159,6 +205,10 @@ final class YeelightController: ObservableObject {
         backBrightness = clamped
         if !backOn { backOn = true }
         sendThrottled(key: "backBright", method: "bg_set_bright", params: [Int(clamped.rounded()), "smooth", 120])
+    }
+
+    func adjustBackBrightness(by delta: Double) {
+        setBackBrightness(backBrightness + delta)
     }
 
     func setBackColor(_ color: Color) {
@@ -184,8 +234,14 @@ final class YeelightController: ObservableObject {
         let ip = lampIP
         let port = lastPort
         let id = nextId()
-        ioQueue.async {
-            _ = Self.sendTCP(ip: ip, port: port, id: id, method: method, params: params, readTimeout: 0.4)
+        ioQueue.async { [weak self] in
+            let ok = Self.sendTCP(ip: ip, port: port, id: id, method: method, params: params, readTimeout: 0.45) != nil
+            DispatchQueue.main.async {
+                if ok {
+                    self?.isConnected = true
+                    self?.statusText = ip
+                }
+            }
         }
     }
 
@@ -224,19 +280,29 @@ final class YeelightController: ObservableObject {
         addr.sin_port = port.bigEndian
         _ = ip.withCString { inet_pton(AF_INET, $0, &addr.sin_addr) }
 
+        // Non-blocking connect with short timeout so unreachable IPs never stall
+        let flags = fcntl(fd, F_GETFL, 0)
+        _ = fcntl(fd, F_SETFL, flags | O_NONBLOCK)
+        let rc = withUnsafePointer(to: &addr) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        if rc != 0 && errno != EINPROGRESS { return nil }
+        var pfd = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
+        if poll(&pfd, 1, 500) <= 0 { return nil }
+        var soErr: Int32 = 0
+        var soLen = socklen_t(MemoryLayout<Int32>.size)
+        getsockopt(fd, SOL_SOCKET, SO_ERROR, &soErr, &soLen)
+        guard soErr == 0 else { return nil }
+        _ = fcntl(fd, F_SETFL, flags)
+
         var tv = timeval(
             tv_sec: Int(readTimeout),
             tv_usec: __darwin_suseconds_t((readTimeout - floor(readTimeout)) * 1_000_000)
         )
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
         setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
-
-        let rc = withUnsafePointer(to: &addr) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
-            }
-        }
-        guard rc == 0 else { return nil }
 
         let obj: [String: Any] = ["id": id, "method": method, "params": params]
         guard var payload = try? JSONSerialization.data(withJSONObject: obj) else { return nil }
@@ -264,7 +330,70 @@ final class YeelightController: ObservableObject {
         return nil
     }
 
-    nonisolated private static func ssdpDiscover(timeout: Double = 2.2, retries: Int = 2) -> [YeelightDiscovered] {
+    nonisolated private static func localIPv4Subnets() -> [String] {
+        var prefixes: [String] = []
+        var ifap: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&ifap) == 0 else { return [] }
+        defer { freeifaddrs(ifap) }
+        var p = ifap
+        while let cur = p {
+            defer { p = cur.pointee.ifa_next }
+            let flags = Int32(cur.pointee.ifa_flags)
+            guard (flags & IFF_UP) != 0, (flags & IFF_LOOPBACK) == 0,
+                  let sa = cur.pointee.ifa_addr,
+                  sa.pointee.sa_family == sa_family_t(AF_INET) else { continue }
+            var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            guard getnameinfo(sa, socklen_t(sa.pointee.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 else { continue }
+            let ip = String(cString: host)
+            let parts = ip.split(separator: ".")
+            if parts.count == 4 && parts[0] != "169" {
+                let prefix = "\(parts[0]).\(parts[1]).\(parts[2])."
+                if !prefixes.contains(prefix) { prefixes.append(prefix) }
+            }
+        }
+        return prefixes
+    }
+
+    nonisolated private static func subnetScan(port: UInt16 = 55443, timeoutMs: Int32 = 220) -> [YeelightDiscovered] {
+        var hosts: [String] = []
+        for prefix in localIPv4Subnets() {
+            for h in 1...254 { hosts.append("\(prefix)\(h)") }
+        }
+        guard !hosts.isEmpty else { return [] }
+        var found: [YeelightDiscovered] = []
+        let lock = NSLock()
+        DispatchQueue.concurrentPerform(iterations: hosts.count) { idx in
+            let ip = hosts[idx]
+            let fd = socket(AF_INET, SOCK_STREAM, 0)
+            guard fd >= 0 else { return }
+            defer { close(fd) }
+            let flags = fcntl(fd, F_GETFL, 0)
+            _ = fcntl(fd, F_SETFL, flags | O_NONBLOCK)
+            var addr = sockaddr_in()
+            addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+            addr.sin_family = sa_family_t(AF_INET)
+            addr.sin_port = port.bigEndian
+            _ = ip.withCString { inet_pton(AF_INET, $0, &addr.sin_addr) }
+            let rc = withUnsafePointer(to: &addr) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+                }
+            }
+            if rc != 0 && errno != EINPROGRESS { return }
+            var pfd = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
+            guard poll(&pfd, 1, timeoutMs) > 0 else { return }
+            var soErr: Int32 = 0
+            var soLen = socklen_t(MemoryLayout<Int32>.size)
+            getsockopt(fd, SOL_SOCKET, SO_ERROR, &soErr, &soLen)
+            guard soErr == 0 else { return }
+            lock.lock()
+            found.append(YeelightDiscovered(ip: ip, port: port, id: ip, model: "lamp", name: "Yeelight Light Bar"))
+            lock.unlock()
+        }
+        return found
+    }
+
+    nonisolated private static func ssdpDiscover(timeout: Double = 1.8, retries: Int = 2) -> [YeelightDiscovered] {
         let fd = socket(AF_INET, SOCK_DGRAM, 0)
         guard fd >= 0 else { return [] }
         defer { close(fd) }
