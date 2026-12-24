@@ -184,7 +184,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(NSMenuItem(title: "Open Floating Window", action: #selector(openFloatingWindow), keyEquivalent: "o"))
         menu.addItem(NSMenuItem(title: "Refresh Monitor & Lamp", action: #selector(refreshValues), keyEquivalent: "r"))
         menu.addItem(NSMenuItem.separator())
-        menu.addItem(NSMenuItem(title: "Quit LG Control", action: #selector(quitApp), keyEquivalent: "q"))
+        menu.addItem(NSMenuItem(title: "Quit DeskBar", action: #selector(quitApp), keyEquivalent: "q"))
 
         statusItem?.menu = menu
         button.performClick(nil)
@@ -245,7 +245,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         
         window.center()
-        window.title = "LG Monitor Control"
+        window.title = "DeskBar"
         window.isReleasedWhenClosed = false
         window.contentViewController = NSHostingController(rootView: contentView)
         window.makeKeyAndOrderFront(nil)
