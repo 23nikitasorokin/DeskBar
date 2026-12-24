@@ -60,6 +60,7 @@ swiftc -O \
     -framework SwiftUI \
     -framework Combine \
     -framework CoreAudio \
+    -framework Network \
     -o "$APP_BUNDLE/Contents/MacOS/LGControl"
 
 cp Resources/Info.plist "$APP_BUNDLE/Contents/Info.plist"

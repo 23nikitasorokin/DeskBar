@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import Darwin
+import Network
 
 struct YeelightDiscovered {
     let ip: String
@@ -36,11 +37,15 @@ final class YeelightController: ObservableObject {
     private var lastPort: UInt16 = 55443
     private var msgId: Int = 1
     private var pendingWork: [String: DispatchWorkItem] = [:]
+    private var permissionBrowser: NWBrowser?
 
     private let savedIPKey = "yeelight.lastIP"
     private let savedPortKey = "yeelight.lastPort"
 
     private init() {
+        // Trigger macOS native Local Network permission prompt via Network.framework
+        triggerLocalNetworkPermission()
+
         var savedIP = UserDefaults.standard.string(forKey: savedIPKey) ?? ""
         // Reuse existing YeelightBar saved IP automatically on first run if present
         if savedIP.isEmpty,
@@ -63,6 +68,28 @@ final class YeelightController: ObservableObject {
         }
     }
 
+    /// Starts a brief Bonjour NWBrowser so macOS shows the native Local Network permission
+    /// prompt and adds LG Control to System Settings -> Privacy & Security -> Local Network.
+    func triggerLocalNetworkPermission() {
+        permissionBrowser?.cancel()
+        let params = NWParameters()
+        params.includePeerToPeer = true
+        let browser = NWBrowser(for: .bonjour(type: "_yeelight._tcp", domain: nil), using: params)
+        browser.stateUpdateHandler = { [weak self] state in
+            if case .waiting = state {
+                DispatchQueue.main.async {
+                    self?.statusText = "Allow Local Network"
+                }
+            }
+        }
+        browser.start(queue: ioQueue)
+        permissionBrowser = browser
+        ioQueue.asyncAfter(deadline: .now() + 6.0) { [weak self] in
+            self?.permissionBrowser?.cancel()
+            self?.permissionBrowser = nil
+        }
+    }
+
     func setManualIP(_ rawIP: String) {
         let trimmed = rawIP.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
@@ -76,6 +103,7 @@ final class YeelightController: ObservableObject {
 
     func discover() {
         guard !isScanning else { return }
+        triggerLocalNetworkPermission()
         isScanning = true
         statusText = "Scanning LAN..."
         let fallbackIP = self.lampIP
