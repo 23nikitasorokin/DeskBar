@@ -40,8 +40,8 @@ Requires macOS 13+ (Apple Silicon recommended) and Xcode Command Line Tools.
 git clone https://github.com/23nikitasorokin/DeskBar.git
 cd DeskBar
 ./Scripts/build.sh
-cp -R "build/LG Control.app" "/Applications/LG Control.app"
-open "/Applications/LG Control.app"
+cp -R "build/DeskBar.app" "/Applications/DeskBar.app"
+open "/Applications/DeskBar.app"
 ```
 
 ---

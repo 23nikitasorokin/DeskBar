@@ -4,10 +4,10 @@ set -e
 DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )/.." && pwd )"
 cd "$DIR"
 
-echo "🔨 Building LG Monitor Control..."
+echo "🔨 Building DeskBar..."
 
 BUILD_DIR="$DIR/build"
-APP_BUNDLE="$BUILD_DIR/LG Control.app"
+APP_BUNDLE="$BUILD_DIR/DeskBar.app"
 BIN_DIR="$DIR/bin"
 
 rm -rf "$BUILD_DIR" "$BIN_DIR"
