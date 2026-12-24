@@ -14,20 +14,48 @@ final class MediaKeyController: ObservableObject {
     private let tapQueue = DispatchQueue(label: "com.user.LGControl.MediaKeyTap", qos: .userInteractive)
     private var permissionTimer: Timer?
     private weak var viewModel: MonitorViewModel?
+    private var connectionCancellable: AnyCancellable?
+    private var isExternalMonitorConnected: Bool = false
+    private var didPromptForAccessibility: Bool = false
     
     private init() {
         self.isTrusted = Self.isAccessibilityTrusted()
     }
     
+    @MainActor
     func start(with viewModel: MonitorViewModel) {
         self.viewModel = viewModel
         self.isTrusted = Self.isAccessibilityTrusted()
+        self.isExternalMonitorConnected = viewModel.isConnected
         
+        connectionCancellable?.cancel()
+        connectionCancellable = viewModel.$isConnected
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] connected in
+                guard let self = self else { return }
+                self.isExternalMonitorConnected = connected
+                if connected {
+                    NSLog("[LGControl] External monitor connected. Enabling media key event tap.")
+                    self.activateIfTrusted()
+                } else {
+                    NSLog("[LGControl] No external monitor connected. Disabling event tap for native macOS keys.")
+                    self.stop()
+                }
+            }
+    }
+    
+    @MainActor
+    private func activateIfTrusted() {
+        guard isExternalMonitorConnected else { return }
+        self.isTrusted = Self.isAccessibilityTrusted()
         if self.isTrusted {
-            NSLog("[LGControl] Accessibility is trusted at launch. Setting up event tap.")
             setupEventTap()
         } else {
-            NSLog("[LGControl] Accessibility not yet trusted at launch. Silently polling in background.")
+            if !didPromptForAccessibility {
+                didPromptForAccessibility = true
+                Self.requestAccessibilityPermission()
+            }
             startPermissionPolling()
         }
     }
@@ -81,7 +109,9 @@ final class MediaKeyController: ObservableObject {
                 self.permissionTimer = nil
                 Task { @MainActor in
                     self.isTrusted = true
-                    self.setupEventTap()
+                    if self.isExternalMonitorConnected {
+                        self.setupEventTap()
+                    }
                 }
             }
         }
@@ -159,8 +189,15 @@ final class MediaKeyController: ObservableObject {
     fileprivate func handleEvent(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         // Handle timeout / auto-reenable
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            reEnableTap()
+            if isExternalMonitorConnected {
+                reEnableTap()
+            }
             return nil
+        }
+        
+        // No external monitor connected: let macOS handle ALL keys natively
+        guard isExternalMonitorConnected else {
+            return Unmanaged.passUnretained(event)
         }
         
         var isBrightnessUp = false
@@ -197,18 +234,26 @@ final class MediaKeyController: ObservableObject {
             }
         } else if type == .keyDown {
             let code = event.getIntegerValueField(.keyboardEventKeycode)
+            let isFnHeld = event.flags.contains(.maskSecondaryFn)
             isKeyDown = true
             
+            // Dedicated hardware brightness keys always work when monitor is connected.
+            // F1/F2/F10/F11/F12/F14/F15 ONLY trigger media actions when Fn is NOT held —
+            // holding Fn keeps them as standard function keys.
             switch code {
-            case 144, 113, 120: // Brightness Up (Media key 144, F15 113, F2 120)
+            case 144: // Dedicated Brightness Up
                 isBrightnessUp = true
-            case 145, 107, 122: // Brightness Down (Media key 145, F14 107, F1 122)
+            case 145: // Dedicated Brightness Down
                 isBrightnessDown = true
-            case 111: // Sound Up (F12)
+            case 113 where !isFnHeld, 120 where !isFnHeld: // F15 / F2 Brightness Up (without Fn)
+                isBrightnessUp = true
+            case 107 where !isFnHeld, 122 where !isFnHeld: // F14 / F1 Brightness Down (without Fn)
+                isBrightnessDown = true
+            case 111 where !isFnHeld: // F12 Sound Up (without Fn)
                 isVolumeUp = true
-            case 103: // Sound Down (F11)
+            case 103 where !isFnHeld: // F11 Sound Down (without Fn)
                 isVolumeDown = true
-            case 109: // Mute (F10)
+            case 109 where !isFnHeld: // F10 Mute (without Fn)
                 isMute = true
             default:
                 return Unmanaged.passUnretained(event)
