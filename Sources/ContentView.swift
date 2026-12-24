@@ -224,15 +224,6 @@ struct ContentView: View {
 struct YeelightSectionView: View {
     @ObservedObject var yeelight: YeelightController
 
-    private let backSwatches: [Color] = [
-        Color(red: 1.0, green: 0.45, blue: 0.12), // Amber
-        Color(red: 1.0, green: 0.22, blue: 0.28), // Coral Red
-        Color(red: 0.62, green: 0.30, blue: 1.0), // Violet
-        Color(red: 0.18, green: 0.56, blue: 1.0), // Blue
-        Color(red: 0.12, green: 0.84, blue: 0.68), // Mint
-        Color(red: 1.0, green: 0.94, blue: 0.82), // Warm White
-    ]
-
     var body: some View {
         VStack(spacing: 12) {
             // Clean section header matching the monitor header style
@@ -283,7 +274,7 @@ struct YeelightSectionView: View {
                 }
             }
 
-            // Front Light Card (matches AppleControlCard / AppleVolumeCard exactly!)
+            // Front Light Card: Brightness + Color Temperature sliders (no presets)
             VStack(spacing: 10) {
                 HStack {
                     HStack(spacing: 6) {
@@ -304,6 +295,7 @@ struct YeelightSectionView: View {
                     valueBadge("\(Int(yeelight.frontBrightness.rounded()))%")
                 }
 
+                // Brightness slider
                 HStack(spacing: 8) {
                     StepperButton(icon: "minus", action: { yeelight.adjustFrontBrightness(by: -5) })
                     Slider(
@@ -320,25 +312,27 @@ struct YeelightSectionView: View {
                     StepperButton(icon: "plus", action: { yeelight.adjustFrontBrightness(by: 5) })
                 }
 
-                HStack(spacing: 6) {
-                    ForEach([(2700.0, "2700K"), (4000.0, "4000K"), (5000.0, "5000K"), (6500.0, "6500K")], id: \.0) { kelvin, label in
-                        let isSelected = abs(yeelight.frontColorTemp - kelvin) < 250
-                        Button(action: { yeelight.setFrontColorTemp(kelvin) }) {
-                            Text(label)
-                                .font(.system(size: 10, weight: isSelected ? .semibold : .medium).monospacedDigit())
-                                .padding(.horizontal, 9)
-                                .padding(.vertical, 3)
-                                .background(isSelected ? Color.primary : Color.primary.opacity(0.05))
-                                .foregroundColor(isSelected ? Color(nsColor: .windowBackgroundColor) : Color.secondary)
-                                .cornerRadius(5)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 5)
-                                        .strokeBorder(isSelected ? Color.clear : Color(nsColor: .separatorColor).opacity(0.3), lineWidth: 0.5)
-                                )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    Spacer()
+                // Color Temperature slider with warm->cool indicator
+                HStack(spacing: 8) {
+                    Text("\(Int(yeelight.frontColorTemp.rounded()))K")
+                        .font(.system(size: 10, weight: .medium).monospacedDigit())
+                        .foregroundColor(.secondary)
+                        .frame(width: 40, alignment: .leading)
+                    Slider(
+                        value: Binding(
+                            get: { yeelight.frontColorTemp },
+                            set: { yeelight.setFrontColorTemp($0) }
+                        ),
+                        in: 2700...6500,
+                        step: 50
+                    )
+                    .tint(.orange)
+                    .disabled(!yeelight.frontOn)
+                    .opacity(yeelight.frontOn ? 1.0 : 0.4)
+                    Circle()
+                        .fill(temperaturePreviewColor(yeelight.frontColorTemp))
+                        .frame(width: 12, height: 12)
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.35), lineWidth: 0.6))
                 }
             }
             .padding(12)
@@ -346,7 +340,7 @@ struct YeelightSectionView: View {
             .cornerRadius(10)
             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color(nsColor: .separatorColor).opacity(0.4), lineWidth: 0.5))
 
-            // Back Light Card (matches AppleControlCard / AppleVolumeCard exactly!)
+            // Back Light Card: Brightness + Hue sliders (no presets)
             VStack(spacing: 10) {
                 HStack {
                     HStack(spacing: 6) {
@@ -367,6 +361,7 @@ struct YeelightSectionView: View {
                     valueBadge("\(Int(yeelight.backBrightness.rounded()))%")
                 }
 
+                // Brightness slider
                 HStack(spacing: 8) {
                     StepperButton(icon: "minus", action: { yeelight.adjustBackBrightness(by: -5) })
                     Slider(
@@ -383,28 +378,36 @@ struct YeelightSectionView: View {
                     StepperButton(icon: "plus", action: { yeelight.adjustBackBrightness(by: 5) })
                 }
 
+                // Hue rainbow slider
                 HStack(spacing: 8) {
-                    ForEach(0..<backSwatches.count, id: \.self) { idx in
-                        let c = backSwatches[idx]
-                        Button(action: { yeelight.setBackColor(c) }) {
-                            Circle()
-                                .fill(c)
-                                .frame(width: 20, height: 20)
-                                .overlay(Circle().strokeBorder(Color.white.opacity(0.32), lineWidth: 0.8))
-                        }
-                        .buttonStyle(.plain)
+                    Text("Hue")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundColor(.secondary)
+                        .frame(width: 40, alignment: .leading)
+                    ZStack {
+                        LinearGradient(
+                            colors: [.red, .yellow, .green, .cyan, .blue, .purple, .red],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                        .frame(height: 5)
+                        .cornerRadius(2.5)
+                        .opacity(yeelight.backOn ? 0.85 : 0.35)
+
+                        Slider(
+                            value: Binding(
+                                get: { yeelight.backHue },
+                                set: { yeelight.setBackHue($0) }
+                            ),
+                            in: 0...1
+                        )
+                        .tint(.clear)
+                        .disabled(!yeelight.backOn)
                     }
-                    Spacer()
-                    ColorPicker(
-                        "",
-                        selection: Binding(
-                            get: { yeelight.backColor },
-                            set: { yeelight.setBackColor($0) }
-                        ),
-                        supportsOpacity: false
-                    )
-                    .labelsHidden()
-                    .frame(width: 28, height: 22)
+                    Circle()
+                        .fill(yeelight.backColor)
+                        .frame(width: 12, height: 12)
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.35), lineWidth: 0.6))
                 }
             }
             .padding(12)
@@ -412,6 +415,15 @@ struct YeelightSectionView: View {
             .cornerRadius(10)
             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color(nsColor: .separatorColor).opacity(0.4), lineWidth: 0.5))
         }
+    }
+
+    private func temperaturePreviewColor(_ kelvin: Double) -> Color {
+        let t = max(0, min(1, (kelvin - 2700) / (6500 - 2700)))
+        return Color(
+            red: 1.0 - t * 0.16,
+            green: 0.72 + t * 0.24,
+            blue: 0.38 + t * 0.62
+        )
     }
 
     private func powerPill(isOn: Bool, action: @escaping () -> Void) -> some View {

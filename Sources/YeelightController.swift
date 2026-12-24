@@ -31,7 +31,8 @@ final class YeelightController: ObservableObject {
     // Back (ambient RGB) lamp state
     @Published var backOn: Bool = false
     @Published var backBrightness: Double = 60
-    @Published var backColor: Color = Color(red: 1.0, green: 0.45, blue: 0.15)
+    @Published var backHue: Double = 0.08 // 0..1 HSV hue
+    @Published var backColor: Color = Color(hue: 0.08, saturation: 0.9, brightness: 1.0)
 
     private let ioQueue = DispatchQueue(label: "com.user.LGControl.YeelightIO", qos: .userInitiated)
     private var lastPort: UInt16 = 55443
@@ -84,7 +85,7 @@ final class YeelightController: ObservableObject {
         }
         browser.start(queue: ioQueue)
         permissionBrowser = browser
-        ioQueue.asyncAfter(deadline: .now() + 6.0) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6.0) { [weak self] in
             self?.permissionBrowser?.cancel()
             self?.permissionBrowser = nil
         }
@@ -190,7 +191,11 @@ final class YeelightController: ObservableObject {
                     let r = Double((rgb >> 16) & 0xFF) / 255.0
                     let g = Double((rgb >> 8) & 0xFF) / 255.0
                     let b = Double(rgb & 0xFF) / 255.0
-                    self.backColor = Color(red: r, green: g, blue: b)
+                    let ns = NSColor(srgbRed: r, green: g, blue: b, alpha: 1.0)
+                    var h: CGFloat = 0, s: CGFloat = 0, br: CGFloat = 0, a: CGFloat = 0
+                    ns.getHue(&h, saturation: &s, brightness: &br, alpha: &a)
+                    self.backHue = Double(h)
+                    self.backColor = Color(hue: Double(h), saturation: max(0.35, Double(s)), brightness: 1.0)
                 }
             }
         }
@@ -237,6 +242,13 @@ final class YeelightController: ObservableObject {
 
     func adjustBackBrightness(by delta: Double) {
         setBackBrightness(backBrightness + delta)
+    }
+
+    func setBackHue(_ hue: Double) {
+        let clamped = max(0, min(1, hue))
+        backHue = clamped
+        let c = Color(hue: clamped, saturation: 1.0, brightness: 1.0)
+        setBackColor(c)
     }
 
     func setBackColor(_ color: Color) {
