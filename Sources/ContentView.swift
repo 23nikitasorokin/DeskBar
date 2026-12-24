@@ -6,20 +6,16 @@ struct ContentView: View {
     @ObservedObject var yeelight = YeelightController.shared
     var onDetachWindow: (() -> Void)?
     var onQuit: (() -> Void)?
-    
+
     var body: some View {
         VStack(spacing: 12) {
-            // Header: Display Selector, Status & Refresh
             headerView
-            
-            Divider()
-                .opacity(0.6)
-            
+
             if !viewModel.isConnected {
                 noDisplayView
             } else {
-                // Brightness Control Card
-                AppleControlCard(
+                // Brightness
+                CleanControlCard(
                     title: "Brightness",
                     iconName: "sun.max.fill",
                     value: Binding(
@@ -27,45 +23,42 @@ struct ContentView: View {
                         set: { viewModel.setBrightnessValue($0) }
                     ),
                     presets: [25, 50, 75, 100],
+                    accentColor: .white,
                     onDecrement: { viewModel.adjustBrightness(by: -5) },
                     onIncrement: { viewModel.adjustBrightness(by: 5) }
                 )
-                
-                // Volume Control Card
-                AppleVolumeCard(viewModel: viewModel)
+
+                // Volume
+                CleanVolumeCard(viewModel: viewModel)
             }
-            
-            Divider()
-                .opacity(0.6)
-            
-            // Yeelight Screen Light Bar Section (Front + Back)
+
+            // Subtle section divider
             YeelightSectionView(yeelight: yeelight)
-            
+
             Divider()
-                .opacity(0.6)
-            
-            // Footer: Actions
+                .opacity(0.35)
+
             footerView
         }
         .padding(.top, 14)
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 14)
         .padding(.bottom, 12)
-        .frame(width: 340)
+        .frame(width: 332)
     }
-    
+
     // MARK: - Header
     private var headerView: some View {
         HStack(alignment: .center, spacing: 10) {
             ZStack {
-                Circle()
-                    .fill(Color.primary.opacity(0.06))
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(Color.primary.opacity(0.08))
                     .frame(width: 30, height: 30)
                 Image(systemName: "display")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: 13.5, weight: .semibold))
                     .foregroundColor(.primary)
             }
-            
-            VStack(alignment: .leading, spacing: 2) {
+
+            VStack(alignment: .leading, spacing: 1) {
                 if viewModel.displays.count > 1 {
                     Menu {
                         ForEach(viewModel.displays, id: \.uuid) { display in
@@ -95,38 +88,35 @@ struct ContentView: View {
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(viewModel.isConnected ? .primary : .secondary)
                 }
-                
+
                 HStack(spacing: 5) {
                     Circle()
                         .fill(viewModel.isConnected ? Color.green : (viewModel.isLoading ? Color.orange : Color.secondary.opacity(0.4)))
                         .frame(width: 6, height: 6)
-                    Text(viewModel.isLoading ? "Scanning..." : (viewModel.isConnected ? "Connected" : "No external monitor found"))
-                        .font(.system(size: 11, weight: .regular))
+                    Text(viewModel.isLoading ? "Scanning…" : (viewModel.isConnected ? "Connected" : "Disconnected"))
+                        .font(.system(size: 10.5, weight: .regular))
                         .foregroundColor(.secondary)
                 }
             }
-            
+
             Spacer()
-            
+
             Button(action: {
                 viewModel.refreshDisplays()
                 yeelight.refresh()
             }) {
                 ZStack {
                     Circle()
-                        .fill(Color.primary.opacity(0.06))
+                        .fill(Color.primary.opacity(0.07))
                         .frame(width: 26, height: 26)
-                        .overlay(Circle().strokeBorder(Color(nsColor: .separatorColor).opacity(0.4), lineWidth: 0.5))
-                    
                     if viewModel.isLoading || yeelight.isScanning {
                         ProgressView()
                             .controlSize(.small)
-                            .scaleEffect(0.65)
-                            .frame(width: 14, height: 14)
+                            .scaleEffect(0.6)
                     } else {
                         Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundColor(.primary)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(.primary.opacity(0.85))
                     }
                 }
             }
@@ -134,110 +124,316 @@ struct ContentView: View {
             .disabled(viewModel.isLoading && yeelight.isScanning)
             .help("Refresh monitor and Yeelight lamp")
         }
+        .padding(.bottom, 2)
     }
-    
+
     // MARK: - No Display View
     private var noDisplayView: some View {
-        VStack(spacing: 8) {
+        HStack(spacing: 10) {
             Image(systemName: "display.trianglebadge.exclamationmark")
-                .font(.system(size: 22, weight: .medium))
+                .font(.system(size: 16, weight: .medium))
                 .foregroundColor(.secondary)
-            Text("No External Monitor")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(.primary)
-            Text("Mac keyboard controls work natively.")
-                .font(.system(size: 11))
-                .foregroundColor(.secondary)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("No External Monitor")
+                    .font(.system(size: 12, weight: .semibold))
+                Text("Mac keyboard controls work natively.")
+                    .font(.system(size: 10.5))
+                    .foregroundColor(.secondary)
+            }
+            Spacer()
         }
-        .padding(.vertical, 8)
+        .padding(12)
+        .background(cardBackground)
+        .cornerRadius(12)
+        .overlay(cardBorder)
     }
-    
+
     // MARK: - Footer
     private var footerView: some View {
-        HStack(spacing: 12) {
+        HStack {
             if let onDetachWindow = onDetachWindow {
                 Button(action: onDetachWindow) {
                     HStack(spacing: 4) {
                         Image(systemName: "macwindow.badge.plus")
-                            .font(.system(size: 11))
+                            .font(.system(size: 10.5))
                         Text("Detach")
-                            .font(.system(size: 11, weight: .regular))
+                            .font(.system(size: 11, weight: .medium))
                     }
                     .foregroundColor(.secondary)
                 }
                 .buttonStyle(.plain)
-                .help("Open as floating window")
             }
-            
+
             Spacer()
-            
+
             if !viewModel.isConnected {
-                HStack(spacing: 5) {
+                HStack(spacing: 4) {
                     Image(systemName: "keyboard")
                         .font(.system(size: 10))
-                    Text("Keys: Native macOS")
-                        .font(.system(size: 10, weight: .regular))
+                    Text("Native macOS Keys")
+                        .font(.system(size: 10))
                 }
                 .foregroundColor(.secondary)
             } else if mediaKeys.isTrusted {
                 HStack(spacing: 5) {
                     Image(systemName: "keyboard")
                         .font(.system(size: 10))
-                    Text("F1/F2: Mouse Screen")
-                        .font(.system(size: 10, weight: .regular))
+                    Text("F1/F2 Active")
+                        .font(.system(size: 10))
                     Circle()
-                        .fill(Color.green.opacity(0.8))
+                        .fill(Color.green.opacity(0.85))
                         .frame(width: 5, height: 5)
                 }
                 .foregroundColor(.secondary)
             } else {
-                Button(action: {
-                    MediaKeyController.openAccessibilitySettings()
-                }) {
+                Button(action: { MediaKeyController.openAccessibilitySettings() }) {
                     HStack(spacing: 4) {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .font(.system(size: 10))
-                        Text("Enable F1/F2 Keys")
+                        Text("Enable Keys")
                             .font(.system(size: 10, weight: .semibold))
                     }
                     .foregroundColor(.orange)
                 }
                 .buttonStyle(.plain)
             }
-            
+
             Spacer()
-            
+
             if let onQuit = onQuit {
                 Button(action: onQuit) {
                     Text("Quit")
-                        .font(.system(size: 11, weight: .regular))
+                        .font(.system(size: 11, weight: .medium))
                         .foregroundColor(.secondary)
                 }
                 .buttonStyle(.plain)
-                .help("Quit LG Control")
             }
         }
     }
 }
 
-// MARK: - Yeelight Light Bar (Front + Back)
+// MARK: - Shared Card Styling
+private var cardBackground: some View {
+    Color(nsColor: .controlBackgroundColor).opacity(0.58)
+}
+
+private var cardBorder: some View {
+    RoundedRectangle(cornerRadius: 12)
+        .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.75)
+}
+
+// MARK: - Custom Control Center Slider (ZERO tick marks!)
+struct CleanSlider: View {
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    var fillColor: Color = .primary
+    var trackGradient: LinearGradient? = nil
+    var isDisabled: Bool = false
+
+    private let trackHeight: CGFloat = 6
+    private let thumbSize: CGFloat = 16
+
+    var body: some View {
+        GeometryReader { geo in
+            let usable = max(1, geo.size.width - thumbSize)
+            let progress = max(0, min(1, (value - range.lowerBound) / max(0.0001, range.upperBound - range.lowerBound)))
+            let thumbX = progress * usable
+
+            ZStack(alignment: .leading) {
+                // Base track (or gradient track for CT / Hue)
+                if let gradient = trackGradient {
+                    Capsule()
+                        .fill(gradient)
+                        .frame(height: trackHeight)
+                        .opacity(isDisabled ? 0.30 : 0.92)
+                } else {
+                    Capsule()
+                        .fill(Color.primary.opacity(0.14))
+                        .frame(height: trackHeight)
+
+                    Capsule()
+                        .fill(fillColor)
+                        .frame(width: max(trackHeight, thumbX + thumbSize * 0.5), height: trackHeight)
+                        .opacity(isDisabled ? 0.30 : 0.95)
+                }
+
+                // Crisp white circular thumb
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: thumbSize, height: thumbSize)
+                    .shadow(color: Color.black.opacity(0.32), radius: 2.5, x: 0, y: 1)
+                    .overlay(Circle().strokeBorder(Color.black.opacity(0.08), lineWidth: 0.5))
+                    .offset(x: thumbX)
+                    .opacity(isDisabled ? 0.45 : 1.0)
+            }
+            .frame(height: thumbSize + 4)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { drag in
+                        guard !isDisabled else { return }
+                        let pct = max(0, min(1, (drag.location.x - thumbSize * 0.5) / usable))
+                        value = range.lowerBound + pct * (range.upperBound - range.lowerBound)
+                    }
+            )
+        }
+        .frame(height: thumbSize + 4)
+    }
+}
+
+// MARK: - Monitor Brightness Card
+struct CleanControlCard: View {
+    let title: String
+    let iconName: String
+    @Binding var value: Double
+    let presets: [Int]
+    var accentColor: Color = .primary
+    let onDecrement: () -> Void
+    let onIncrement: () -> Void
+
+    var body: some View {
+        VStack(spacing: 10) {
+            HStack {
+                HStack(spacing: 6) {
+                    Image(systemName: iconName)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.primary)
+                    Text(title)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundColor(.primary)
+                }
+
+                Spacer()
+
+                valueBadge("\(Int(value.rounded()))%")
+            }
+
+            HStack(spacing: 8) {
+                StepperButton(icon: "minus", action: onDecrement)
+                CleanSlider(value: $value, range: 0...100, fillColor: accentColor)
+                StepperButton(icon: "plus", action: onIncrement)
+            }
+
+            HStack(spacing: 6) {
+                ForEach(presets, id: \.self) { p in
+                    let isSelected = Int(value.rounded()) == p
+                    Button(action: { value = Double(p) }) {
+                        Text("\(p)%")
+                            .font(.system(size: 10, weight: isSelected ? .semibold : .medium).monospacedDigit())
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 4)
+                            .background(isSelected ? Color.primary : Color.primary.opacity(0.06))
+                            .foregroundColor(isSelected ? Color(nsColor: .windowBackgroundColor) : .secondary)
+                            .cornerRadius(6)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(12)
+        .background(cardBackground)
+        .cornerRadius(12)
+        .overlay(cardBorder)
+    }
+}
+
+// MARK: - Monitor Volume Card
+struct CleanVolumeCard: View {
+    @ObservedObject var viewModel: MonitorViewModel
+
+    var volumeIcon: String {
+        if viewModel.isMuted || viewModel.volume == 0 {
+            return "speaker.slash.fill"
+        } else if viewModel.volume < 33 {
+            return "speaker.wave.1.fill"
+        } else if viewModel.volume < 66 {
+            return "speaker.wave.2.fill"
+        } else {
+            return "speaker.wave.3.fill"
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 6) {
+                Image(systemName: volumeIcon)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(.primary)
+                Text("Volume")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundColor(.primary)
+
+                Spacer()
+
+                Button(action: { viewModel.toggleMute() }) {
+                    Text(viewModel.isMuted ? "Muted" : "Mute")
+                        .font(.system(size: 10, weight: .semibold))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2.5)
+                        .background(viewModel.isMuted ? Color.primary : Color.primary.opacity(0.08))
+                        .foregroundColor(viewModel.isMuted ? Color(nsColor: .windowBackgroundColor) : .primary)
+                        .cornerRadius(5)
+                }
+                .buttonStyle(.plain)
+
+                valueBadge("\(Int(viewModel.volume.rounded()))%")
+            }
+
+            HStack(spacing: 8) {
+                StepperButton(icon: "minus", action: { viewModel.adjustVolume(by: -5) })
+                CleanSlider(
+                    value: Binding(
+                        get: { viewModel.volume },
+                        set: { viewModel.setVolumeValue($0) }
+                    ),
+                    range: 0...100,
+                    fillColor: .white,
+                    isDisabled: viewModel.isMuted
+                )
+                StepperButton(icon: "plus", action: { viewModel.adjustVolume(by: 5) })
+            }
+
+            HStack(spacing: 6) {
+                ForEach([0, 25, 50, 75], id: \.self) { p in
+                    let isSelected = Int(viewModel.volume.rounded()) == p
+                    Button(action: { viewModel.setVolumeValue(Double(p)) }) {
+                        Text("\(p)%")
+                            .font(.system(size: 10, weight: isSelected ? .semibold : .medium).monospacedDigit())
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 4)
+                            .background(isSelected ? Color.primary : Color.primary.opacity(0.06))
+                            .foregroundColor(isSelected ? Color(nsColor: .windowBackgroundColor) : .secondary)
+                            .cornerRadius(6)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(12)
+        .background(cardBackground)
+        .cornerRadius(12)
+        .overlay(cardBorder)
+    }
+}
+
+// MARK: - Yeelight Light Bar Section (2 Clean Sliders per Lamp, No Presets)
 struct YeelightSectionView: View {
     @ObservedObject var yeelight: YeelightController
 
     var body: some View {
-        VStack(spacing: 12) {
-            // Clean section header matching the monitor header style
+        VStack(spacing: 10) {
+            // Section header
             HStack {
                 Text("LIGHT BAR")
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.system(size: 10, weight: .bold))
                     .foregroundColor(.secondary)
 
                 Spacer()
 
                 if yeelight.isScanning {
                     HStack(spacing: 4) {
-                        ProgressView().controlSize(.mini).scaleEffect(0.6)
-                        Text("Scanning...")
+                        ProgressView().controlSize(.mini).scaleEffect(0.55)
+                        Text("Scanning…")
                             .font(.system(size: 10))
                             .foregroundColor(.secondary)
                     }
@@ -256,9 +452,11 @@ struct YeelightSectionView: View {
                         }
                     }
                     .buttonStyle(.plain)
-                    .help("Click to change lamp IP")
+                    .help("Click to edit lamp IP")
                 }
             }
+            .padding(.top, 2)
+            .padding(.horizontal, 2)
 
             if yeelight.editingIP {
                 HStack(spacing: 6) {
@@ -274,17 +472,15 @@ struct YeelightSectionView: View {
                 }
             }
 
-            // Front Light Card: Brightness + Color Temperature sliders (no presets)
+            // Front Light Card
             VStack(spacing: 10) {
-                HStack {
-                    HStack(spacing: 6) {
-                        Image(systemName: yeelight.frontOn ? "lightbulb.fill" : "lightbulb")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundColor(yeelight.frontOn ? .primary : .secondary)
-                        Text("Front Light")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundColor(.primary)
-                    }
+                HStack(spacing: 6) {
+                    Image(systemName: yeelight.frontOn ? "lightbulb.fill" : "lightbulb")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(yeelight.frontOn ? temperaturePreviewColor(yeelight.frontColorTemp) : .secondary)
+                    Text("Front Light")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundColor(.primary)
 
                     Spacer()
 
@@ -297,60 +493,68 @@ struct YeelightSectionView: View {
 
                 // Brightness slider
                 HStack(spacing: 8) {
-                    StepperButton(icon: "minus", action: { yeelight.adjustFrontBrightness(by: -5) })
-                    Slider(
+                    Image(systemName: "sun.min.fill")
+                        .font(.system(size: 10))
+                        .foregroundColor(.secondary)
+                        .frame(width: 18)
+                    CleanSlider(
                         value: Binding(
                             get: { yeelight.frontBrightness },
                             set: { yeelight.setFrontBrightness($0) }
                         ),
-                        in: 1...100,
-                        step: 1
+                        range: 1...100,
+                        fillColor: temperaturePreviewColor(yeelight.frontColorTemp),
+                        isDisabled: !yeelight.frontOn
                     )
-                    .tint(.primary)
-                    .disabled(!yeelight.frontOn)
-                    .opacity(yeelight.frontOn ? 1.0 : 0.4)
-                    StepperButton(icon: "plus", action: { yeelight.adjustFrontBrightness(by: 5) })
+                    Image(systemName: "sun.max.fill")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                        .frame(width: 18)
                 }
 
-                // Color Temperature slider with warm->cool indicator
+                // Color Temperature slider (warm amber -> neutral white -> cool blue)
                 HStack(spacing: 8) {
-                    Text("\(Int(yeelight.frontColorTemp.rounded()))K")
-                        .font(.system(size: 10, weight: .medium).monospacedDigit())
+                    Image(systemName: "thermometer.medium")
+                        .font(.system(size: 10.5))
                         .foregroundColor(.secondary)
-                        .frame(width: 40, alignment: .leading)
-                    Slider(
+                        .frame(width: 18)
+                    CleanSlider(
                         value: Binding(
                             get: { yeelight.frontColorTemp },
                             set: { yeelight.setFrontColorTemp($0) }
                         ),
-                        in: 2700...6500,
-                        step: 50
+                        range: 2700...6500,
+                        trackGradient: LinearGradient(
+                            colors: [
+                                Color(red: 1.0, green: 0.66, blue: 0.28),
+                                Color(red: 1.0, green: 0.94, blue: 0.84),
+                                Color(red: 0.72, green: 0.88, blue: 1.0),
+                            ],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        ),
+                        isDisabled: !yeelight.frontOn
                     )
-                    .tint(.orange)
-                    .disabled(!yeelight.frontOn)
-                    .opacity(yeelight.frontOn ? 1.0 : 0.4)
-                    Circle()
-                        .fill(temperaturePreviewColor(yeelight.frontColorTemp))
-                        .frame(width: 12, height: 12)
-                        .overlay(Circle().strokeBorder(Color.white.opacity(0.35), lineWidth: 0.6))
+                    Text("\(Int(yeelight.frontColorTemp.rounded()))K")
+                        .font(.system(size: 9.5, weight: .semibold).monospacedDigit())
+                        .foregroundColor(.secondary)
+                        .frame(width: 34, alignment: .trailing)
                 }
             }
             .padding(12)
-            .background(Color(nsColor: .controlBackgroundColor).opacity(0.65))
-            .cornerRadius(10)
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color(nsColor: .separatorColor).opacity(0.4), lineWidth: 0.5))
+            .background(cardBackground)
+            .cornerRadius(12)
+            .overlay(cardBorder)
 
-            // Back Light Card: Brightness + Hue sliders (no presets)
+            // Back Light Card
             VStack(spacing: 10) {
-                HStack {
-                    HStack(spacing: 6) {
-                        Image(systemName: yeelight.backOn ? "sparkles" : "sparkle")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundColor(yeelight.backOn ? yeelight.backColor : .secondary)
-                        Text("Back Light")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundColor(.primary)
-                    }
+                HStack(spacing: 6) {
+                    Image(systemName: yeelight.backOn ? "sparkles" : "sparkle")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(yeelight.backOn ? yeelight.backColor : .secondary)
+                    Text("Back Light")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundColor(.primary)
 
                     Spacer()
 
@@ -363,285 +567,106 @@ struct YeelightSectionView: View {
 
                 // Brightness slider
                 HStack(spacing: 8) {
-                    StepperButton(icon: "minus", action: { yeelight.adjustBackBrightness(by: -5) })
-                    Slider(
+                    Image(systemName: "sun.min.fill")
+                        .font(.system(size: 10))
+                        .foregroundColor(.secondary)
+                        .frame(width: 18)
+                    CleanSlider(
                         value: Binding(
                             get: { yeelight.backBrightness },
                             set: { yeelight.setBackBrightness($0) }
                         ),
-                        in: 1...100,
-                        step: 1
+                        range: 1...100,
+                        fillColor: yeelight.backColor,
+                        isDisabled: !yeelight.backOn
                     )
-                    .tint(yeelight.backColor)
-                    .disabled(!yeelight.backOn)
-                    .opacity(yeelight.backOn ? 1.0 : 0.4)
-                    StepperButton(icon: "plus", action: { yeelight.adjustBackBrightness(by: 5) })
+                    Image(systemName: "sun.max.fill")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                        .frame(width: 18)
                 }
 
                 // Hue rainbow slider
                 HStack(spacing: 8) {
-                    Text("Hue")
-                        .font(.system(size: 10, weight: .medium))
+                    Image(systemName: "paintpalette.fill")
+                        .font(.system(size: 10.5))
                         .foregroundColor(.secondary)
-                        .frame(width: 40, alignment: .leading)
-                    ZStack {
-                        LinearGradient(
-                            colors: [.red, .yellow, .green, .cyan, .blue, .purple, .red],
+                        .frame(width: 18)
+                    CleanSlider(
+                        value: Binding(
+                            get: { yeelight.backHue },
+                            set: { yeelight.setBackHue($0) }
+                        ),
+                        range: 0...1,
+                        trackGradient: LinearGradient(
+                            colors: [.red, .orange, .yellow, .green, .cyan, .blue, .purple, .pink, .red],
                             startPoint: .leading,
                             endPoint: .trailing
-                        )
-                        .frame(height: 5)
-                        .cornerRadius(2.5)
-                        .opacity(yeelight.backOn ? 0.85 : 0.35)
-
-                        Slider(
-                            value: Binding(
-                                get: { yeelight.backHue },
-                                set: { yeelight.setBackHue($0) }
-                            ),
-                            in: 0...1
-                        )
-                        .tint(.clear)
-                        .disabled(!yeelight.backOn)
-                    }
+                        ),
+                        isDisabled: !yeelight.backOn
+                    )
                     Circle()
-                        .fill(yeelight.backColor)
-                        .frame(width: 12, height: 12)
-                        .overlay(Circle().strokeBorder(Color.white.opacity(0.35), lineWidth: 0.6))
+                        .fill(yeelight.backOn ? yeelight.backColor : Color.secondary.opacity(0.35))
+                        .frame(width: 14, height: 14)
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.35), lineWidth: 0.7))
+                        .frame(width: 34, alignment: .trailing)
                 }
             }
             .padding(12)
-            .background(Color(nsColor: .controlBackgroundColor).opacity(0.65))
-            .cornerRadius(10)
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color(nsColor: .separatorColor).opacity(0.4), lineWidth: 0.5))
+            .background(cardBackground)
+            .cornerRadius(12)
+            .overlay(cardBorder)
         }
     }
 
     private func temperaturePreviewColor(_ kelvin: Double) -> Color {
         let t = max(0, min(1, (kelvin - 2700) / (6500 - 2700)))
         return Color(
-            red: 1.0 - t * 0.16,
-            green: 0.72 + t * 0.24,
-            blue: 0.38 + t * 0.62
+            red: 1.0 - t * 0.20,
+            green: 0.72 + t * 0.20,
+            blue: 0.36 + t * 0.64
         )
     }
+}
 
-    private func powerPill(isOn: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(isOn ? "On" : "Off")
-                .font(.system(size: 10, weight: .semibold))
-                .padding(.horizontal, 8)
-                .padding(.vertical, 2)
-                .background(isOn ? Color.primary : Color.primary.opacity(0.06))
-                .foregroundColor(isOn ? Color(nsColor: .windowBackgroundColor) : Color.secondary)
-                .cornerRadius(5)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 5)
-                        .strokeBorder(isOn ? Color.clear : Color(nsColor: .separatorColor).opacity(0.4), lineWidth: 0.5)
-                )
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func valueBadge(_ text: String) -> some View {
-        Text(text)
-            .font(.system(size: 12, weight: .semibold).monospacedDigit())
-            .foregroundColor(.primary)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2)
-            .background(Color.primary.opacity(0.06))
+// MARK: - Helpers
+private func powerPill(isOn: Bool, action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+        Text(isOn ? "On" : "Off")
+            .font(.system(size: 10, weight: .semibold))
+            .padding(.horizontal, 9)
+            .padding(.vertical, 2.5)
+            .background(isOn ? Color.primary : Color.primary.opacity(0.08))
+            .foregroundColor(isOn ? Color(nsColor: .windowBackgroundColor) : .secondary)
             .cornerRadius(5)
-            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color(nsColor: .separatorColor).opacity(0.4), lineWidth: 0.5))
     }
+    .buttonStyle(.plain)
 }
 
-// MARK: - Apple Control Card
-struct AppleControlCard: View {
-    let title: String
-    let iconName: String
-    @Binding var value: Double
-    let presets: [Int]
-    let onDecrement: () -> Void
-    let onIncrement: () -> Void
-    
-    var body: some View {
-        VStack(spacing: 10) {
-            HStack {
-                HStack(spacing: 6) {
-                    Image(systemName: iconName)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(.primary)
-                    Text(title)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(.primary)
-                }
-                
-                Spacer()
-                
-                Text("\(Int(value.rounded()))%")
-                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                    .foregroundColor(.primary)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2)
-                    .background(Color.primary.opacity(0.06))
-                    .cornerRadius(5)
-                    .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color(nsColor: .separatorColor).opacity(0.4), lineWidth: 0.5))
-            }
-            
-            HStack(spacing: 8) {
-                StepperButton(icon: "minus", action: onDecrement)
-                Slider(value: $value, in: 0...100, step: 1)
-                    .tint(.primary)
-                StepperButton(icon: "plus", action: onIncrement)
-            }
-            
-            HStack(spacing: 6) {
-                ForEach(presets, id: \.self) { p in
-                    let isSelected = Int(value.rounded()) == p
-                    Button(action: { value = Double(p) }) {
-                        Text("\(p)%")
-                            .font(.system(size: 10, weight: isSelected ? .semibold : .medium).monospacedDigit())
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 3)
-                            .background(isSelected ? Color.primary : Color.primary.opacity(0.05))
-                            .foregroundColor(isSelected ? Color(nsColor: .windowBackgroundColor) : Color.secondary)
-                            .cornerRadius(5)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 5)
-                                    .strokeBorder(isSelected ? Color.clear : Color(nsColor: .separatorColor).opacity(0.3), lineWidth: 0.5)
-                            )
-                    }
-                    .buttonStyle(.plain)
-                }
-                Spacer()
-            }
-        }
-        .padding(12)
-        .background(Color(nsColor: .controlBackgroundColor).opacity(0.65))
-        .cornerRadius(10)
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color(nsColor: .separatorColor).opacity(0.4), lineWidth: 0.5))
-    }
+private func valueBadge(_ text: String) -> some View {
+    Text(text)
+        .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+        .foregroundColor(.primary)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 2.5)
+        .background(Color.primary.opacity(0.08))
+        .cornerRadius(5)
+        .frame(minWidth: 42, alignment: .center)
 }
 
-// MARK: - Apple Volume Card
-struct AppleVolumeCard: View {
-    @ObservedObject var viewModel: MonitorViewModel
-    
-    var volumeIcon: String {
-        if viewModel.isMuted || viewModel.volume == 0 {
-            return "speaker.slash.fill"
-        } else if viewModel.volume < 33 {
-            return "speaker.wave.1.fill"
-        } else if viewModel.volume < 66 {
-            return "speaker.wave.2.fill"
-        } else {
-            return "speaker.wave.3.fill"
-        }
-    }
-    
-    var body: some View {
-        VStack(spacing: 10) {
-            HStack {
-                HStack(spacing: 6) {
-                    Image(systemName: volumeIcon)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(.primary)
-                    Text("Volume")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(.primary)
-                }
-                
-                Spacer()
-                
-                Button(action: { viewModel.toggleMute() }) {
-                    HStack(spacing: 4) {
-                        Image(systemName: viewModel.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                            .font(.system(size: 9, weight: .semibold))
-                        Text(viewModel.isMuted ? "Muted" : "Mute")
-                            .font(.system(size: 10, weight: .semibold))
-                    }
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2)
-                    .background(viewModel.isMuted ? Color.primary : Color.primary.opacity(0.06))
-                    .foregroundColor(viewModel.isMuted ? Color(nsColor: .windowBackgroundColor) : Color.primary)
-                    .cornerRadius(5)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 5)
-                            .strokeBorder(viewModel.isMuted ? Color.clear : Color(nsColor: .separatorColor).opacity(0.4), lineWidth: 0.5)
-                    )
-                }
-                .buttonStyle(.plain)
-                
-                Text("\(Int(viewModel.volume.rounded()))%")
-                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                    .foregroundColor(.primary)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2)
-                    .background(Color.primary.opacity(0.06))
-                    .cornerRadius(5)
-                    .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color(nsColor: .separatorColor).opacity(0.4), lineWidth: 0.5))
-            }
-            
-            HStack(spacing: 8) {
-                StepperButton(icon: "minus", action: { viewModel.adjustVolume(by: -5) })
-                Slider(
-                    value: Binding(
-                        get: { viewModel.volume },
-                        set: { viewModel.setVolumeValue($0) }
-                    ),
-                    in: 0...100,
-                    step: 1
-                )
-                .tint(.primary)
-                .disabled(viewModel.isMuted)
-                .opacity(viewModel.isMuted ? 0.35 : 1.0)
-                StepperButton(icon: "plus", action: { viewModel.adjustVolume(by: 5) })
-            }
-            
-            HStack(spacing: 6) {
-                ForEach([0, 25, 50, 75], id: \.self) { p in
-                    let isSelected = Int(viewModel.volume.rounded()) == p
-                    Button(action: { viewModel.setVolumeValue(Double(p)) }) {
-                        Text("\(p)%")
-                            .font(.system(size: 10, weight: isSelected ? .semibold : .medium).monospacedDigit())
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 3)
-                            .background(isSelected ? Color.primary : Color.primary.opacity(0.05))
-                            .foregroundColor(isSelected ? Color(nsColor: .windowBackgroundColor) : Color.secondary)
-                            .cornerRadius(5)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 5)
-                                    .strokeBorder(isSelected ? Color.clear : Color(nsColor: .separatorColor).opacity(0.3), lineWidth: 0.5)
-                            )
-                    }
-                    .buttonStyle(.plain)
-                }
-                Spacer()
-            }
-        }
-        .padding(12)
-        .background(Color(nsColor: .controlBackgroundColor).opacity(0.65))
-        .cornerRadius(10)
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color(nsColor: .separatorColor).opacity(0.4), lineWidth: 0.5))
-    }
-}
-
-// MARK: - Stepper Button
 struct StepperButton: View {
     let icon: String
     let action: () -> Void
-    
+
     var body: some View {
         Button(action: action) {
             ZStack {
                 Circle()
-                    .fill(Color.primary.opacity(0.05))
+                    .fill(Color.primary.opacity(0.08))
                     .frame(width: 20, height: 20)
-                    .overlay(Circle().strokeBorder(Color(nsColor: .separatorColor).opacity(0.4), lineWidth: 0.5))
-                
                 Image(systemName: icon)
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundColor(.primary)
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundColor(.primary.opacity(0.85))
             }
         }
         .buttonStyle(.plain)
