@@ -118,16 +118,10 @@ struct ContentView: View {
 
             // MARK: - Light Bar Section
             YeelightSectionView(yeelight: yeelight)
-
-            Divider()
-                .opacity(0.35)
-
-            // MARK: - Footer
-            footerView
         }
         .padding(.top, 14)
         .padding(.horizontal, 14)
-        .padding(.bottom, 12)
+        .padding(.bottom, 14)
         .frame(width: 332)
     }
 
@@ -161,68 +155,6 @@ struct ContentView: View {
         .background(cardBackground)
         .cornerRadius(12)
         .overlay(cardBorder)
-    }
-
-    private var footerView: some View {
-        HStack {
-            if let onDetachWindow = onDetachWindow {
-                Button(action: onDetachWindow) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "macwindow.badge.plus")
-                            .font(.system(size: 10.5))
-                        Text("Detach")
-                            .font(.system(size: 11, weight: .medium))
-                    }
-                    .foregroundColor(.secondary)
-                }
-                .buttonStyle(.plain)
-            }
-
-            Spacer()
-
-            if !viewModel.isConnected {
-                HStack(spacing: 4) {
-                    Image(systemName: "keyboard")
-                        .font(.system(size: 10))
-                    Text("Native macOS Keys")
-                        .font(.system(size: 10))
-                }
-                .foregroundColor(.secondary)
-            } else if mediaKeys.isTrusted {
-                HStack(spacing: 5) {
-                    Image(systemName: "keyboard")
-                        .font(.system(size: 10))
-                    Text("F1/F2 Active")
-                        .font(.system(size: 10))
-                    Circle()
-                        .fill(Color.green.opacity(0.85))
-                        .frame(width: 5, height: 5)
-                }
-                .foregroundColor(.secondary)
-            } else {
-                Button(action: { MediaKeyController.openAccessibilitySettings() }) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .font(.system(size: 10))
-                        Text("Enable Keys")
-                            .font(.system(size: 10, weight: .semibold))
-                    }
-                    .foregroundColor(.orange)
-                }
-                .buttonStyle(.plain)
-            }
-
-            Spacer()
-
-            if let onQuit = onQuit {
-                Button(action: onQuit) {
-                    Text("Quit")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(.secondary)
-                }
-                .buttonStyle(.plain)
-            }
-        }
     }
 }
 
