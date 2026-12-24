@@ -28,6 +28,8 @@
     <string>LG Control uses Accessibility to listen for keyboard brightness and volume keys.</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>LG Control uses the local network to discover and control your Yeelight Screen Light Bar.</string>
+    <key>NSScreenCaptureUsageDescription</key>
+    <string>LG Control uses Screen Recording to sync the Yeelight Screen Light Bar backlight with your screen or system audio.</string>
     <key>NSBonjourServices</key>
     <array>
         <string>_yeelight._tcp</string>

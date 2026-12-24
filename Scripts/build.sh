@@ -43,6 +43,7 @@ mkdir -p "$APP_BUNDLE/Contents/Resources"
 swiftc -O \
     -import-objc-header DDC/DDCBridge.h \
     Sources/MonitorViewModel.swift \
+    Sources/YeelightSyncEngine.swift \
     Sources/YeelightController.swift \
     Sources/ContentView.swift \
     Sources/OSDController.swift \
@@ -61,6 +62,9 @@ swiftc -O \
     -framework Combine \
     -framework CoreAudio \
     -framework Network \
+    -framework ScreenCaptureKit \
+    -framework CoreMedia \
+    -framework CoreVideo \
     -o "$APP_BUNDLE/Contents/MacOS/LGControl"
 
 cp Resources/Info.plist "$APP_BUNDLE/Contents/Info.plist"

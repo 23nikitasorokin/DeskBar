@@ -428,12 +428,38 @@ struct YeelightSectionView: View {
                         .overlay(Circle().strokeBorder(Color.white.opacity(0.35), lineWidth: 0.7))
                         .frame(width: 34, alignment: .trailing)
                 }
+
+                // Quick Sync Modes (Color / Screen / Music)
+                HStack(spacing: 6) {
+                    syncPill("Color", icon: "paintpalette", mode: .staticColor)
+                    syncPill("Screen", icon: "display", mode: .screenSync)
+                    syncPill("Music", icon: "waveform", mode: .musicSync)
+                }
+                .padding(.top, 2)
             }
             .padding(12)
             .background(cardBackground)
             .cornerRadius(12)
             .overlay(cardBorder)
         }
+    }
+
+    private func syncPill(_ label: String, icon: String, mode: BackLightMode) -> some View {
+        let active = yeelight.backOn && yeelight.backMode == mode
+        return Button(action: { yeelight.setBackMode(mode) }) {
+            HStack(spacing: 4) {
+                Image(systemName: icon)
+                    .font(.system(size: 9.5, weight: .semibold))
+                Text(label)
+                    .font(.system(size: 10, weight: active ? .semibold : .medium))
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 4)
+            .background(active ? Color.primary : Color.primary.opacity(0.06))
+            .foregroundColor(active ? Color(nsColor: .windowBackgroundColor) : .secondary)
+            .cornerRadius(6)
+        }
+        .buttonStyle(.plain)
     }
 
     private func temperaturePreviewColor(_ kelvin: Double) -> Color {

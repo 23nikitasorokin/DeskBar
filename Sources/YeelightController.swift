@@ -13,6 +13,8 @@ struct YeelightDiscovered {
 
 enum BackLightMode: String, CaseIterable, Identifiable {
     case staticColor = "Static Color"
+    case screenSync = "Screen Sync"
+    case musicSync = "Music Sync"
     case rainbow = "Rainbow Flow"
     case sunset = "Sunset Glow"
     case ocean = "Ocean Calm"
@@ -24,7 +26,7 @@ enum BackLightMode: String, CaseIterable, Identifiable {
     /// Yeelight `bg_start_cf` tuple string: `duration_ms,mode(1=rgb),value,brightness`
     var flowExpression: String? {
         switch self {
-        case .staticColor:
+        case .staticColor, .screenSync, .musicSync:
             return nil
         case .rainbow:
             return "2600,1,16711680,100,2600,1,16753920,100,2600,1,65280,100,2600,1,65535,100,2600,1,255,100,2600,1,10027263,100"
@@ -69,11 +71,22 @@ final class YeelightController: ObservableObject {
     private var msgId: Int = 1
     private var pendingWork: [String: DispatchWorkItem] = [:]
     private var permissionBrowser: NWBrowser?
+    private let syncEngine = YeelightSyncEngine()
 
     private let savedIPKey = "yeelight.lastIP"
     private let savedPortKey = "yeelight.lastPort"
 
     private init() {
+        syncEngine.onColorUpdate = { [weak self] color in
+            self?.backColor = color
+        }
+        syncEngine.onStatusChange = { [weak self] msg in
+            if let msg = msg, msg.contains("Allow") {
+                self?.statusText = msg
+            } else if let ip = self?.lampIP, !ip.isEmpty {
+                self?.statusText = ip
+            }
+        }
         // Trigger macOS native Local Network permission prompt via Network.framework
         triggerLocalNetworkPermission()
 
@@ -260,22 +273,35 @@ final class YeelightController: ObservableObject {
 
     func setBackPower(_ on: Bool) {
         backOn = on
+        if !on {
+            syncEngine.stop()
+            backMode = .staticColor
+        }
         send(method: "bg_set_power", params: [on ? "on" : "off", "smooth", 180])
     }
 
     func setBackMode(_ mode: BackLightMode) {
         backMode = mode
+        guard !lampIP.isEmpty else { return }
         if !backOn {
             backOn = true
             send(method: "bg_set_power", params: ["on", "smooth", 160])
         }
-        if let expr = mode.flowExpression {
-            // 0 = infinite loop, 1 = stay on last color if stopped
-            send(method: "bg_start_cf", params: [0, 1, expr])
-        } else {
+        switch mode {
+        case .screenSync:
+            syncEngine.start(mode: .screen, ip: lampIP, port: lastPort)
+        case .musicSync:
+            syncEngine.start(mode: .music, ip: lampIP, port: lastPort)
+        case .staticColor:
+            syncEngine.stop()
             send(method: "bg_stop_cf", params: [])
             let rgb = Self.rgbInt(from: backColor)
             send(method: "bg_set_rgb", params: [rgb, "smooth", 180])
+        default:
+            syncEngine.stop()
+            if let expr = mode.flowExpression {
+                send(method: "bg_start_cf", params: [0, 1, expr])
+            }
         }
     }
 
@@ -298,6 +324,7 @@ final class YeelightController: ObservableObject {
     }
 
     func setBackColor(_ color: Color) {
+        syncEngine.stop()
         backMode = .staticColor
         backColor = color
         if !backOn {
