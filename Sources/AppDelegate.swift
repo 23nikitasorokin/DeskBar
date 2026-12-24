@@ -104,9 +104,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] isConnected, selected in
                 guard let self = self, let button = self.statusItem?.button else { return }
                 if isConnected, let display = selected {
-                    button.toolTip = "LG Control: \(display.name)"
+                    button.toolTip = "DeskBar: \(display.name)"
                 } else {
-                    button.toolTip = "LG Control: No external monitor found"
+                    button.toolTip = "DeskBar: No external monitor"
                 }
             }
             .store(in: &cancellables)
