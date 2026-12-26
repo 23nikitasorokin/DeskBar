@@ -85,10 +85,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             name: NSApplication.didChangeScreenParametersNotification,
             object: nil
         )
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self,
+            selector: #selector(systemDidWake),
+            name: NSWorkspace.didWakeNotification,
+            object: nil
+        )
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self,
+            selector: #selector(systemDidWake),
+            name: NSWorkspace.screensDidWakeNotification,
+            object: nil
+        )
+    }
+    
+    @objc private func systemDidWake() {
+        NSLog("[LGControl] System/screens woke up; refreshing displays and event tap.")
+        viewModel.refreshDisplays()
+        MediaKeyController.shared.handleWake()
+        
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            guard let self = self else { return }
+            self.viewModel.refreshDisplays()
+            MediaKeyController.shared.handleWake()
+        }
     }
     
     @objc private func screenParametersDidChange() {
         viewModel.refreshDisplays()
+        MediaKeyController.shared.handleWake()
         
         // Re-check after 1.5 seconds in case display transport handshake was slightly delayed
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in

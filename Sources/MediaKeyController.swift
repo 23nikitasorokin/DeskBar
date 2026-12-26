@@ -15,7 +15,10 @@ final class MediaKeyController: ObservableObject {
     private var permissionTimer: Timer?
     private weak var viewModel: MonitorViewModel?
     private var connectionCancellable: AnyCancellable?
+    private var displaysCancellable: AnyCancellable?
     private var isExternalMonitorConnected: Bool = false
+    private var cachedDisplays: [DDCDisplay] = []
+    private var tapGeneration: Int = 0
     private var didPromptForAccessibility: Bool = false
     
     private init() {
@@ -27,6 +30,14 @@ final class MediaKeyController: ObservableObject {
         self.viewModel = viewModel
         self.isTrusted = Self.isAccessibilityTrusted()
         self.isExternalMonitorConnected = viewModel.isConnected
+        self.cachedDisplays = viewModel.displays
+        
+        displaysCancellable?.cancel()
+        displaysCancellable = viewModel.$displays
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] displays in
+                self?.cachedDisplays = displays
+            }
         
         connectionCancellable?.cancel()
         connectionCancellable = viewModel.$isConnected
@@ -43,6 +54,27 @@ final class MediaKeyController: ObservableObject {
                     self.stop()
                 }
             }
+    }
+    
+    @MainActor
+    func handleWake() {
+        self.isTrusted = Self.isAccessibilityTrusted()
+        self.isExternalMonitorConnected = viewModel?.isConnected ?? false
+        guard isExternalMonitorConnected else { return }
+        guard self.isTrusted else {
+            activateIfTrusted()
+            return
+        }
+        if let tap = eventTap, CFMachPortIsValid(tap) {
+            CGEvent.tapEnable(tap: tap, enable: true)
+            if !CGEvent.tapIsEnabled(tap: tap) {
+                NSLog("[LGControl] Event tap stayed disabled after wake; recreating.")
+                setupEventTap()
+            }
+        } else {
+            NSLog("[LGControl] Event tap invalid or missing after wake; recreating.")
+            setupEventTap()
+        }
     }
     
     @MainActor
@@ -163,36 +195,54 @@ final class MediaKeyController: ObservableObject {
         
         self.eventTap = finalTap
         self.runLoopSource = source
+        tapGeneration &+= 1
+        let gen = tapGeneration
         
         // Run event tap on dedicated user-interactive queue to prevent UI stalls
         tapQueue.async { [weak self] in
             guard let self = self else { return }
-            self.tapRunLoop = CFRunLoopGetCurrent()
-            CFRunLoopAddSource(self.tapRunLoop, source, .commonModes)
+            let currentRL = CFRunLoopGetCurrent()
+            self.tapRunLoop = currentRL
+            CFRunLoopAddSource(currentRL, source, .commonModes)
             CGEvent.tapEnable(tap: finalTap, enable: true)
             
             Task { @MainActor [weak self] in
-                self?.isEnabled = true
-                self?.isTrusted = true
+                guard let self = self, self.tapGeneration == gen else { return }
+                self.isEnabled = true
+                self.isTrusted = true
                 NSLog("[LGControl] ✅ MediaKeyController active: listening for brightness keys on mouse display")
             }
             
             CFRunLoopRun()
+            
+            // Clean up if this runloop exited
+            CFRunLoopRemoveSource(currentRL, source, .commonModes)
+            if self.tapGeneration == gen {
+                self.tapRunLoop = nil
+            }
         }
     }
     
     fileprivate func reEnableTap() {
         guard let tap = eventTap else { return }
+        if !CFMachPortIsValid(tap) {
+            Task { @MainActor [weak self] in
+                guard let self = self, self.isExternalMonitorConnected else { return }
+                self.setupEventTap()
+            }
+            return
+        }
         CGEvent.tapEnable(tap: tap, enable: true)
     }
     
     fileprivate func handleEvent(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         // Handle timeout / auto-reenable
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            NSLog("[LGControl] Event tap disabled (%u); re-enabling.", type.rawValue)
             if isExternalMonitorConnected {
                 reEnableTap()
             }
-            return nil
+            return Unmanaged.passUnretained(event)
         }
         
         // No external monitor connected: let macOS handle ALL keys natively
@@ -273,7 +323,10 @@ final class MediaKeyController: ObservableObject {
             return Unmanaged.passUnretained(event)
         }
         
-        let allDisplays = DDCManager.shared().getDisplays()
+        let allDisplays = self.cachedDisplays
+        guard !allDisplays.isEmpty else {
+            return Unmanaged.passUnretained(event)
+        }
         let mouseDisplay = allDisplays.first(where: { $0.displayID == Self.displayID(of: mouseScreen) && $0.isExternal })
         
         let activeScreen: NSScreen
