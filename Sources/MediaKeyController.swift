@@ -284,26 +284,20 @@ final class MediaKeyController: ObservableObject {
             }
         } else if type == .keyDown {
             let code = event.getIntegerValueField(.keyboardEventKeycode)
-            let isFnHeld = event.flags.contains(.maskSecondaryFn)
             isKeyDown = true
             
-            // Dedicated hardware brightness keys always work when monitor is connected.
-            // F1/F2/F10/F11/F12/F14/F15 ONLY trigger media actions when Fn is NOT held —
-            // holding Fn keeps them as standard function keys.
+            // Note: macOS automatically sets .maskSecondaryFn (0x800000) on F1–F15
+            // and hardware brightness keys (107/113), so do NOT filter them out by !isFnHeld.
             switch code {
-            case 144: // Dedicated Brightness Up
+            case 144, 113, 120: // Dedicated Brightness Up, F15, F2
                 isBrightnessUp = true
-            case 145: // Dedicated Brightness Down
+            case 145, 107, 122: // Dedicated Brightness Down, F14, F1
                 isBrightnessDown = true
-            case 113 where !isFnHeld, 120 where !isFnHeld: // F15 / F2 Brightness Up (without Fn)
-                isBrightnessUp = true
-            case 107 where !isFnHeld, 122 where !isFnHeld: // F14 / F1 Brightness Down (without Fn)
-                isBrightnessDown = true
-            case 111 where !isFnHeld: // F12 Sound Up (without Fn)
+            case 111: // F12 Sound Up
                 isVolumeUp = true
-            case 103 where !isFnHeld: // F11 Sound Down (without Fn)
+            case 103: // F11 Sound Down
                 isVolumeDown = true
-            case 109 where !isFnHeld: // F10 Mute (without Fn)
+            case 109: // F10 Mute
                 isMute = true
             default:
                 return Unmanaged.passUnretained(event)
